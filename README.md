@@ -9,7 +9,6 @@ Embeddings: `BAAI/bge-small-en-v1.5` (fastembed, CPU). Vector store: Qdrant Loca
 
 ## Setup
 Python 3.14 and [uv](https://docs.astral.sh/uv/):
-
     uv sync
 
 The embedding model downloads on first use (needs internet once).
