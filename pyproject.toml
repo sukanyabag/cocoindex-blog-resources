@@ -1,0 +1,32 @@
+[project]
+name = "cocoindex-testing"
+version = "0.0.1"
+description = "Testing out Cocoindex `https://cocoindex.io/` on Pharma dataset for incremental changes."
+readme = "README.md"
+requires-python = ">=3.14"
+keywords = ["python", "example", "cli"]
+
+dependencies = [
+    "cocoindex>=1.4.0",
+    "falkordb>=1.2",
+    "fastembed>=0.9.1",
+    "langchain>=1.5.2",
+    "langchain-qdrant>=1.2.0",
+    "pandas>=3.1.2",
+    "plotly>=7.2.0",
+    "pymupdf>=2.2",
+    "pyvis>=0.3.2",
+    "streamlit>=1.68.0",
+]
+
+# Optional dependencies installed with `pip install .[dev]`
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6.0",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+]

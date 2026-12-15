@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CocoIndex incremental demo</title>
+<meta name="claude:search" content="Interactive demo of incremental ingestion with CocoIndex on FDA drug safety labeling change rows and drug label PDF chunks. You tick source files, ingest, edit a row or a label passage, remove a file, or change the transform code, and watch which items are added, re-embedded, skipped or deleted. A dot grid shows every indexed item, with counters, run history and a change log. Also called a delta indexing simulator or change-data-capture playground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#071a2b);--ink:light-dark(#0d1b26,#e8f0f6);--mute:light-dark(#5b6b78,#9db0bf);--navy:light-dark(#003760,#0b3a5e);--ocean:light-dark(#005A89,#4fb3e8);--line:light-dark(#dce3e4,#1d3a52);--panel:light-dark(#f3f6f8,#0c2438);--add:#3A9848;--upd:#F36F21;--same:light-dark(#c3cfd8,#35546b);--del:light-dark(#0d1b26,#e8f0f6);--acc:#F36F21}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-inline:max(4vw,16px);padding-block:20px}.wrap{max-width:1240px;margin:0 auto}
+button{font:inherit;cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;font-weight:600;font-size:15px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.5;cursor:default}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--navy);color:#fff}
+header h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:6px 0 10px;font-weight:800;letter-spacing:-.01em}
+header p{margin:0;max-width:70ch;color:#cfe3f1}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:18px}
+nav a{color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px 8px 0 0;font-weight:600;background:rgba(255,255,255,.08);min-height:44px;display:flex;align-items:center}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+header .band{padding-bottom:0}
+</style>
+<header>
+  <div class="band"><div class="wrap">
+    <h1>Only the delta gets re-embedded</h1>
+    <p>A replay of our PoC on the real FDA safety-labeling change rows and drug-label chunks. Tick files, ingest, then edit, remove or change the code and watch what CocoIndex reprocesses.</p>
+    <nav aria-label="Views">
+      <a href="#csv" data-v="csv">SrLC changes (CSV)</a>
+      <a href="#labels" data-v="labels">Drug labels (PDF)</a>
+      <a href="#runlog" data-v="runlog">Real PoC run log</a>
+    </nav>
+  </div></div>
+</header>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.side{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.side h2,.main h2{font-size:17px;margin:0}
+.sidehd{padding:14px 16px;background:var(--panel);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.presets{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
+.presets button{min-height:36px;font-size:14px;padding:0 10px}
+.files{max-height:430px;overflow:auto;padding:4px 0}
+.yr{font-size:13px;font-weight:700;color:var(--mute);padding:10px 16px 2px}
+.f{display:flex;align-items:center;gap:10px;padding:6px 16px;font-size:14px}
+.f input{width:20px;height:20px;accent-color:var(--ocean)}
+.f label{flex:1;display:flex;justify-content:space-between;gap:8px;cursor:pointer}
+.f .n{color:var(--mute);font-variant-numeric:tabular-nums}
+.tag{font-size:13px;padding:1px 8px;border-radius:99px;white-space:nowrap;flex:none;align-self:center;line-height:1.6}
+.t-in{background:color-mix(in srgb,var(--add) 18%,transparent)}.t-ch{background:color-mix(in srgb,var(--upd) 22%,transparent)}.t-no{color:var(--mute)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--line)}
+.actions button{flex:1 1 140px}
+.hint{font-size:13px;color:var(--mute);padding:0 16px 14px;margin:0}
+</style>
+
+<style>
+.counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:560px){.counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.c{border-top:5px solid var(--k);padding:10px 4px 0}
+.c b{display:block;font-size:clamp(30px,4vw,44px);line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.c span{font-size:14px;color:var(--mute)}
+.status{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline;margin:18px 0 6px;font-size:15px}
+.bar{height:10px;border-radius:99px;background:var(--panel);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.dots{width:100%;display:block;margin-top:14px;border-radius:10px;background:var(--panel)}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-top:8px}
+.key span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--k)}
+.key .kd::before{background:none;border:2px solid var(--del)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:26px}
+@media(max-width:1000px){.two{grid-template-columns:minmax(0,1fr)}}
+.hist{display:grid;gap:8px;margin-top:10px}
+.hr{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.hb{display:flex;height:22px;border-radius:5px;overflow:hidden;background:var(--panel)}
+.hb i{display:block;height:100%}
+.log{font-size:14px;margin-top:10px;max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.log table{width:100%;border-collapse:collapse}.log td,.log th{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.log th{background:var(--panel);font-size:13px;position:sticky;top:0}
+.ct{font-weight:700;white-space:nowrap}.ct.added{color:var(--add)}.ct.updated{color:var(--upd)}.ct.deleted{color:var(--del)}
+del{color:var(--mute)}ins{text-decoration:none;background:color-mix(in srgb,var(--upd) 25%,transparent);border-radius:3px;padding:0 2px}
+.empty{color:var(--mute);padding:14px}
+</style>
+
+<style>
+.ed{margin-top:22px;border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--panel)}
+.ed h2{font-size:17px;margin:0 0 8px}
+.ed .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px}
+.ed label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.ed textarea{width:100%;min-height:150px;resize:vertical;line-height:1.5}
+.ed .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.note{font-size:13px;color:var(--mute);margin:14px 0 0}
+[hidden]{display:none!important}
+#load{padding:40px 0;color:var(--mute)}
+</style>
+
+<main class="band"><div class="wrap">
+  <p id="load">Loading the PoC data…</p>
+
+  <section id="v-csv" class="view" hidden></section>
+  <section id="v-labels" class="view" hidden></section>
+
+  <section id="v-runlog" class="view" hidden>
+    <h2 style="font-size:clamp(24px,3vw,32px);line-height:1.1;margin:4px 0 6px">Every real run skipped all unchanged items</h2>
+    <p style="margin:0;color:var(--mute);max-width:70ch">The 8 runs recorded in <code>state/runs.jsonl</code> by the Streamlit app, as CocoIndex reported them. Each bar is one run: green items were embedded, grey items were found unchanged and skipped.</p>
+    <div class="key" style="margin-top:14px"><span style="--k:var(--add)">Added (embedded)</span><span style="--k:var(--same)">Unchanged (skipped)</span></div>
+    <div id="runlog" class="hist" style="margin-top:14px"></div>
+  </section>
+
+  <p class="note">Runs in your browser. The added / updated / unchanged / deleted logic mirrors CocoIndex (memoized items + target reconciliation, item keys as in the PoC); embedding is a timed stand-in, not a real model call.</p>
+</div></main>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16); };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmtT = d => d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+
+/* ---------- generic incremental pipeline (CocoIndex semantics) ---------- */
+function makePipe(cfg) {
+  const P = {
+    cfg, index: new Map(), last: new Map(), logic: 1, runs: [], changes: [], busy: false,
+    sel: new Set(), ingestedHash: new Map(), removedOnDisk: new Set(), edits: new Map(),
+  };
+  // items declared by the selected files: key -> {h, file, view}
+  P.declared = () => {
+    const m = new Map();
+    for (const f of P.sel) for (const it of cfg.items(f, P)) m.set(it.key, {...it, file: f, h: hash(it.sig)});
+    return m;
+  };
+  P.fileHash = f => hash(cfg.items(f, P).map(i => i.sig).join('\n'));
+  P.fileStatus = f => {
+    if (!P.ingestedHash.has(f)) return ['not ingested', 't-no'];
+    if (P.ingestedHash.get(f) !== P.fileHash(f)) return ['changed on disk', 't-ch'];
+    return ['ingested', 't-in'];
+  };
+  P.run = async (instant) => {
+    if (P.busy) return;
+    P.busy = true; cfg.render(P);
+    const t0 = performance.now();
+    const items = P.declared();
+    const plan = []; const res = {added:0, updated:0, unchanged:0, deleted:0};
+    const next = new Map(); const changes = [];
+    for (const [k, it] of items) {
+      const old = P.index.get(k);
+      if (!old) { plan.push(['added', k, it]); }
+      else if (old.h !== it.h || old.v !== P.logic) { plan.push(['updated', k, it, old]); }
+      else { res.unchanged++; next.set(k, 'unchanged'); }
+    }
+    const gone = [...P.index.keys()].filter(k => !items.has(k));
+    // "embed" the work items, a few per frame, so the counters move like a live run
+    const per = instant ? 1e9 : Math.max(4, Math.ceil(plan.length / 90));
+    for (let i = 0; i < plan.length; i += per) {
+      for (const [type, k, it, old] of plan.slice(i, i + per)) {
+        res[type]++; next.set(k, type);
+        P.index.set(k, {h: it.h, v: P.logic, file: it.file, view: it.view});
+        changes.push({type, key: k, view: it.view, before: old && old.view});
+      }
+      if (!instant) { P.progress = (i + per) / plan.length; P.live = {...res}; cfg.render(P); await new Promise(r => requestAnimationFrame(r)); }
+    }
+    for (const k of gone) { const old = P.index.get(k); P.index.delete(k); res.deleted++; next.set(k, 'deleted'); changes.push({type:'deleted', key:k, view: old.view}); }
+    P.last = next; P.changes = changes; P.live = null; P.progress = 1;
+    for (const f of P.sel) P.ingestedHash.set(f, P.fileHash(f));
+    for (const f of [...P.ingestedHash.keys()]) if (!P.sel.has(f)) P.ingestedHash.delete(f);
+    P.runs.unshift({...res, files: P.sel.size, at: new Date(), ms: Math.round(performance.now() - t0), note: P.pendingNote || ''});
+    P.pendingNote = ''; P.busy = false; cfg.render(P);
+  };
+  return P;
+}
+
+/* ---------- shared rendering ---------- */
+function panelHTML(id, title, sub) {
+  return `<div class="grid">
+    <aside class="side">
+      <div class="sidehd"><h2>${title}</h2><span id="${id}-sc" class="n" style="font-size:14px;color:var(--mute)"></span></div>
+      <div class="presets" id="${id}-pre"></div>
+      <div class="files" id="${id}-files"></div>
+      <div class="actions">
+        <button class="pri" id="${id}-run">Ingest selected</button>
+        <button id="${id}-logic">Change transform code</button>
+        <button id="${id}-reset">Reset</button>
+      </div>
+      <p class="hint">${sub}</p>
+    </aside>
+    <div class="main">
+      <div class="counts" id="${id}-counts"></div>
+      <div class="status"><span id="${id}-msg"></span><span id="${id}-tot" style="color:var(--mute)"></span></div>
+      <div class="bar"><i id="${id}-bar"></i></div>
+      <canvas class="dots" id="${id}-dots" height="170" aria-label="Every indexed item, coloured by what the last run did to it"></canvas>
+      <div class="key"><span style="--k:var(--add)">Added</span><span style="--k:var(--upd)">Updated (re-embedded)</span><span style="--k:var(--same)">Unchanged (skipped)</span><span class="kd">Deleted</span></div>
+      <div id="${id}-ed"></div>
+      <div class="two">
+        <div><h2>Run history</h2><div class="hist" id="${id}-hist"></div></div>
+        <div><h2>What changed in the last run</h2><div class="log" id="${id}-log"></div></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderCommon(P, id) {
+  const r = P.live || P.runs[0] || {added:0, updated:0, unchanged:0, deleted:0};
+  const cs = [['added','Added','--add'],['updated','Updated','--upd'],['unchanged','Unchanged','--same'],['deleted','Deleted','--del']];
+  $(`#${id}-counts`).innerHTML = cs.map(([k, l, v]) => `<div class="c" style="--k:var(${v})"><b>${r[k].toLocaleString()}</b><span>${l}</span></div>`).join('');
+  $(`#${id}-bar`).style.width = (P.busy ? Math.min(1, P.progress || 0) : (P.runs.length ? 1 : 0)) * 100 + '%';
+  const work = r.added + r.updated;
+  $(`#${id}-msg`).textContent = P.busy ? `Embedding ${work.toLocaleString()} items…` :
+    P.runs.length ? (work + r.deleted === 0 ? 'Nothing changed: no item was re-embedded.' : `Last run embedded ${work.toLocaleString()} of ${(work + r.unchanged).toLocaleString()} items.`) : 'Tick files and ingest.';
+  $(`#${id}-tot`).textContent = `${P.index.size.toLocaleString()} items in the index`;
+  $(`#${id}-run`).disabled = $(`#${id}-logic`).disabled = $(`#${id}-reset`).disabled = P.busy;
+  // history
+  const max = Math.max(1, ...P.runs.map(x => x.added + x.updated + x.unchanged + x.deleted));
+  $(`#${id}-hist`).innerHTML = P.runs.length ? P.runs.slice(0, 10).map(x => {
+    const seg = [['added','--add'],['updated','--upd'],['unchanged','--same'],['deleted','--del']].map(([k, v]) => x[k] ? `<i style="width:${x[k] / max * 100}%;background:var(${v})" title="${k}: ${x[k]}"></i>` : '').join('');
+    return `<div class="hr"><span>${fmtT(x.at)} · ${x.files} files${x.note ? `<br><span style="color:var(--mute);font-size:13px">${esc(x.note)}</span>` : ''}</span><div><div class="hb">${seg}</div><span style="font-size:13px;color:var(--mute)">+${x.added} new · ${x.updated} re-embedded · ${x.unchanged} skipped · ${x.deleted} deleted</span></div></div>`;
+  }).join('') : '<p class="empty">No runs yet.</p>';
+  // change log
+  const ch = P.changes.slice(0, 60);
+  $(`#${id}-log`).innerHTML = ch.length ? `<table><thead><tr><th>Change</th><th>Item</th></tr></thead><tbody>${ch.map(c => `<tr><td class="ct ${c.type}">${c.type}</td><td>${P.cfg.describe(c)}</td></tr>`).join('')}</tbody></table>${P.changes.length > 60 ? `<p class="empty">and ${P.changes.length - 60} more</p>` : ''}` :
+    `<p class="empty">${P.runs.length ? 'Empty: the last run changed nothing in the index.' : 'Run an ingest to see the change log.'}</p>`;
+  drawDots(P, id);
+}
+
+function drawDots(P, id) {
+  const cv = $(`#${id}-dots`); const w = cv.clientWidth; if (!w) return;
+  const keys = [...P.index.keys()]; const gone = [...P.last].filter(([, t]) => t === 'deleted').map(([k]) => k);
+  const all = keys.concat(gone); const n = Math.max(all.length, 1);
+  let s = 12; while (s > 3 && Math.ceil(n / Math.floor((w - 16) / s)) * s > 240) s--;
+  const cols = Math.max(1, Math.floor((w - 16) / s)); const h = Math.max(60, Math.ceil(n / cols) * s + 16);
+  const dpr = window.devicePixelRatio || 1; cv.width = w * dpr; cv.height = h * dpr; cv.style.height = h + 'px';
+  const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  const col = {added: css('--add'), updated: css('--upd'), deleted: getComputedStyle(cv).color};
+  all.forEach((k, i) => {
+    const t = P.last.get(k) || 'unchanged'; const x = 8 + (i % cols) * s, y = 8 + Math.floor(i / cols) * s, d = s - 2;
+    if (t === 'deleted') { g.strokeStyle = col.deleted; g.lineWidth = 1.2; g.strokeRect(x + .6, y + .6, d - 1.2, d - 1.2); }
+    else { g.fillStyle = t === 'unchanged' ? (resolveVar('--same')) : col[t]; g.fillRect(x, y, d, d); }
+  });
+}
+function resolveVar(v) { const p = document.createElement('i'); p.style.color = `var(${v})`; document.body.appendChild(p); const c = getComputedStyle(p).color; p.remove(); return c; }
+
+function wireCommon(P, id, onReset) {
+  $(`#${id}-run`).onclick = () => P.run();
+  $(`#${id}-logic`).onclick = () => { P.logic++; P.pendingNote = 'after a transform-code change'; P.run(); };
+  $(`#${id}-reset`).onclick = () => { P.index.clear(); P.last = new Map(); P.runs = []; P.changes = []; P.ingestedHash.clear(); P.logic = 1; onReset(); P.cfg.render(P); };
+  new ResizeObserver(() => drawDots(P, id)).observe($(`#${id}-dots`));
+}
+
+function filesHTML(P, id, groups) {
+  return groups.map(([g, fs]) => `<div class="yr">${esc(g)}</div>` + fs.map(f => {
+    const [st, cl] = P.fileStatus(f); const n = P.cfg.items(f, P).length; const fid = `${id}-f-${hash(f)}`;
+    return `<div class="f"><input type="checkbox" id="${fid}" data-f="${esc(f)}" ${P.sel.has(f) ? 'checked' : ''}><label for="${fid}"><span>${esc(P.cfg.label(f))} <span class="n">${n}</span></span><span class="tag ${cl}">${st}</span></label></div>`;
+  }).join('')).join('');
+}
+function wireFiles(P, id) {
+  $(`#${id}-files`).onchange = e => { const f = e.target.dataset.f; if (!f) return; e.target.checked ? P.sel.add(f) : P.sel.delete(f); P.cfg.render(P); };
+}
+
+/* ---------- start once data is in ---------- */
+async function load() {
+  const r = await fetch('data.json'); const rd = r.body.getReader(); const parts = []; let got = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('#load').textContent = `Loading the PoC data… ${(got / 1024).toFixed(0)} KB`; }
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()));
+}
+
+load().then(D => {
+  $('#load').hidden = true;
+
+  /* ===== SrLC CSV pipeline: one item per row, key = application | supplement date | drug ===== */
+  const F = ['drug','ingredient','application','type','supplement','updated'];
+  const csvRows = f => (D.files[f] || []);
+  const C = makePipe({
+    label: f => f,
+    items: (f, P) => csvRows(f).map((r, i) => {
+      const e = P.edits.get(f + '#' + i); const v = e || r;
+      return {key: `${v[2]}|${v[4]}|${v[0]}`, sig: v.join('␟'), view: v};
+    }),
+    describe: c => {
+      const v = c.view; const base = `<b>${esc(v[0])}</b> · ${esc(v[1])}<br><span style="color:var(--mute);font-size:13px">App ${esc(v[2])} · supplement ${esc(v[4])}</span>`;
+      if (c.type !== 'updated' || !c.before) return base;
+      const diff = F.map((n, i) => c.before[i] !== v[i] ? `<br>${n}: <del>${esc(c.before[i])}</del> → <ins>${esc(v[i])}</ins>` : '').join('');
+      return base + diff;
+    },
+    render: P => {
+      const yrs = {}; for (const f of D.order) (yrs[f.slice(-4)] ||= []).push(f);
+      $('#csv-files').innerHTML = filesHTML(P, 'csv', Object.entries(yrs));
+      $('#csv-sc').textContent = `${P.sel.size} of ${D.order.length} files ticked`;
+      renderCommon(P, 'csv');
+    },
+  });
+  $('#v-csv').innerHTML = panelHTML('csv', 'Source folder: 48 monthly CSVs', 'Unticking an ingested file is the same as deleting it from the folder: CocoIndex removes its rows on the next run.');
+  $('#csv-pre').innerHTML = [['2023', ['2023']], ['+ 2024', ['2023','2024']], ['All years', ['2023','2024','2025','2026']]].map(([l, y], i) => `<button data-p="${i}">${l}</button>`).join('');
+  const presets = [['2023'], ['2023','2024'], ['2023','2024','2025','2026']];
+  $('#csv-pre').onclick = e => { const i = e.target.dataset.p; if (i == null) return; C.sel = new Set(D.order.filter(f => presets[i].includes(f.slice(-4)))); C.cfg.render(C); };
+  $('#csv-ed').innerHTML = `<div class="ed"><h2>Edit one row in an ingested file</h2>
+    <div class="row">
+      <label>File<select id="ce-file"></select></label>
+      <label>Row<select id="ce-row"></select></label>
+    </div>
+    <div class="row">
+      <label>Active ingredient (payload field)<input id="ce-ing"></label>
+      <label>Drug name (part of the item key)<input id="ce-drug"></label>
+    </div>
+    <div class="btns"><button class="pri" id="ce-save">Save edit, then ingest</button><button id="ce-undo">Undo all edits</button></div>
+    <p class="note">Change the ingredient: 1 row is re-embedded. Change the drug name: the key changes, so CocoIndex deletes 1 item and adds 1.</p></div>`;
+  const fillRows = () => {
+    const f = $('#ce-file').value; const rows = C.cfg.items(f, C);
+    $('#ce-row').innerHTML = rows.map((it, i) => `<option value="${i}">${esc(it.view[0])} · ${esc(it.view[4])}</option>`).join('');
+    fillFields();
+  };
+  const fillFields = () => { const f = $('#ce-file').value; const it = C.cfg.items(f, C)[+$('#ce-row').value]; if (!it) return; $('#ce-ing').value = it.view[1]; $('#ce-drug').value = it.view[0]; };
+  const fillFiles = () => {
+    const fs = D.order.filter(f => C.ingestedHash.has(f) && csvRows(f).length); const cur = $('#ce-file').value;
+    $('#ce-file').innerHTML = fs.map(f => `<option ${f === cur ? 'selected' : ''}>${esc(f)}</option>`).join('');
+    if ($('#ce-file').value !== cur) fillRows();
+  };
+  $('#ce-file').onchange = fillRows; $('#ce-row').onchange = fillFields;
+  $('#ce-save').onclick = () => {
+    const f = $('#ce-file').value, i = +$('#ce-row').value; if (!f) return;
+    const v = [...(C.edits.get(f + '#' + i) || csvRows(f)[i])]; v[1] = $('#ce-ing').value.trim(); v[0] = $('#ce-drug').value.trim() || v[0];
+    C.edits.set(f + '#' + i, v); C.sel.add(f); C.pendingNote = 'after editing 1 row'; C.run();
+  };
+  $('#ce-undo').onclick = () => { C.edits.clear(); fillRows(); C.cfg.render(C); };
+  const csvRender = C.cfg.render; C.cfg.render = P => { csvRender(P); if (!P.busy) fillFiles(); };
+  wireCommon(C, 'csv', () => { C.edits.clear(); C.sel = new Set(D.order.filter(f => f.endsWith('2023'))); });
+  wireFiles(C, 'csv');
+
+  /* ===== Drug-label PDF pipeline: one item per chunk, key = file | block | section | chunk ===== */
+  const byFile = {}; for (const c of D.chunks) (byFile[c.source_file] ||= []).push(c);
+  const L = makePipe({
+    label: f => `${byFile[f][0].product} · rev ${byFile[f][0].revised}`,
+    items: (f, P) => byFile[f].map(c => { const t = P.edits.get(c.chunk_key) ?? c.text; return {key: c.chunk_key, sig: c.section_title + '\n' + t, view: {...c, text: t}}; }),
+    describe: c => {
+      const v = c.view; const head = `<b>§${esc(v.section_key)} ${esc(v.section_title)}</b><br><span style="color:var(--mute);font-size:13px">${esc(v.source_file)} · chunk ${esc(v.chunk_key.split('|').pop())}</span>`;
+      if (c.type !== 'updated' || !c.before || c.before.text === v.text) return head;
+      return head + `<br>${wordDiff(c.before.text, v.text)}`;
+    },
+    render: P => {
+      $('#labels-files').innerHTML = filesHTML(P, 'labels', [['ULTRAVIST labels (application 020220)', Object.keys(byFile)]]);
+      $('#labels-sc').textContent = `${P.sel.size} of 2 PDFs ticked`;
+      renderCommon(P, 'labels');
+    },
+  });
+  $('#v-labels').innerHTML = panelHTML('labels', 'Source folder: label PDFs', 'Chunks are ~1,200 characters on paragraph boundaries inside each label section, so an edit stays local to its chunk.');
+  $('#labels-pre').innerHTML = `<button data-p="1">First label</button><button data-p="2">Both labels</button>`;
+  $('#labels-pre').onclick = e => { const p = e.target.dataset.p; if (!p) return; L.sel = new Set(Object.keys(byFile).slice(0, +p)); L.cfg.render(L); };
+  $('#labels-ed').innerHTML = `<div class="ed"><h2>Edit a passage in a label</h2>
+    <div class="row"><label>Chunk<select id="le-chunk"></select></label></div>
+    <label style="margin-top:10px">Text<textarea id="le-text"></textarea></label>
+    <div class="btns"><button class="pri" id="le-save">Save edit, then ingest</button><button id="le-undo">Undo all edits</button></div>
+    <p class="note">Only the chunk you change is re-embedded; the other chunks of all labels are skipped.</p></div>`;
+  const allChunks = () => [...L.sel].flatMap(f => byFile[f]);
+  const fillChunks = () => {
+    const cur = $('#le-chunk').value; const cs = allChunks();
+    $('#le-chunk').innerHTML = cs.map(c => `<option value="${esc(c.chunk_key)}" ${c.chunk_key === cur ? 'selected' : ''}>${esc(c.product)} · §${esc(c.section_key)} ${esc(c.section_title)} · chunk ${esc(c.chunk_key.split('|').pop())}</option>`).join('');
+    if ($('#le-chunk').value !== cur) fillText();
+  };
+  const fillText = () => { const k = $('#le-chunk').value; const c = D.chunks.find(x => x.chunk_key === k); $('#le-text').value = c ? (L.edits.get(k) ?? c.text) : ''; };
+  $('#le-chunk').onchange = fillText;
+  $('#le-save').onclick = () => { const k = $('#le-chunk').value; if (!k) return; L.edits.set(k, $('#le-text').value); L.pendingNote = 'after editing 1 passage'; L.run(); };
+  $('#le-undo').onclick = () => { L.edits.clear(); fillText(); L.cfg.render(L); };
+  const lRender = L.cfg.render; L.cfg.render = P => { lRender(P); if (!P.busy) fillChunks(); };
+  wireCommon(L, 'labels', () => { L.edits.clear(); L.sel = new Set(Object.keys(byFile).slice(0, 1)); });
+  wireFiles(L, 'labels');
+
+  function wordDiff(a, b) {
+    const A = a.split(/(\s+)/), B = b.split(/(\s+)/); let i = 0; while (i < A.length && i < B.length && A[i] === B[i]) i++;
+    let j = 0; while (j < A.length - i && j < B.length - i && A[A.length - 1 - j] === B[B.length - 1 - j]) j++;
+    const pre = A.slice(Math.max(0, i - 12), i).join(''), da = A.slice(i, A.length - j).join(''), db = B.slice(i, B.length - j).join(''), post = B.slice(B.length - j, B.length - j + 12).join('');
+    return `<span style="font-size:13px">…${esc(pre)}<del>${esc(da)}</del> <ins>${esc(db)}</ins>${esc(post)}…</span>`;
+  }
+
+  /* ===== Real run log ===== */
+  const names = {srlc_csv: 'SrLC CSV', srlc_labels: 'Drug labels', uploads: 'Uploads'};
+  const mx = Math.max(...D.runs.map(r => r.added + r.unchanged));
+  $('#runlog').innerHTML = D.runs.map(r => `<div class="hr"><span><b>${names[r.pipeline]}</b><br><span style="color:var(--mute);font-size:13px">${esc(r.time.replace('T', ' ').slice(0, 16))} · ${r.files} files · ${r.seconds}s</span></span>
+    <div><div class="hb"><i style="width:${r.added / mx * 100}%;background:var(--add)"></i><i style="width:${r.unchanged / mx * 100}%;background:var(--same)"></i></div>
+    <span style="font-size:13px;color:var(--mute)">${r.added.toLocaleString()} embedded · ${r.unchanged.toLocaleString()} skipped</span></div></div>`).join('');
+
+  /* ===== open mid-use: 2023 already ingested, first label already ingested ===== */
+  C.sel = new Set(D.order.filter(f => f.endsWith('2023'))); C.run(true).then(() => { C.sel = new Set(D.order.filter(f => /202[34]$/.test(f))); C.cfg.render(C); });
+  L.sel = new Set(Object.keys(byFile).slice(0, 1)); L.run(true).then(() => { L.sel = new Set(Object.keys(byFile)); L.cfg.render(L); });
+
+  /* ===== hash routing ===== */
+  const show = () => {
+    const v = ['csv', 'labels', 'runlog'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'csv';
+    document.querySelectorAll('.view').forEach(s => s.hidden = s.id !== 'v-' + v);
+    document.querySelectorAll('nav a').forEach(a => a.dataset.v === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    if (v === 'csv') drawDots(C, 'csv'); if (v === 'labels') drawDots(L, 'labels');
+  };
+  addEventListener('hashchange', show); show();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { drawDots(C, 'csv'); drawDots(L, 'labels'); });
+  new MutationObserver(() => { drawDots(C, 'csv'); drawDots(L, 'labels'); }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+}).catch(e => { $('#load').textContent = 'Could not load data.json: ' + e.message; });
+}
+</script>
+</body>
+</html>
