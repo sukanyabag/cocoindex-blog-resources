@@ -1,8 +1,3 @@
-"""End to end for the PDF pipelines on scratch copies (never touches data/drug_label).
-
-Scenarios per pipeline (labels, letters): ingest first file -> add a second -> re-run unchanged ->
-edit one paragraph of a file -> delete a file; plus a text-less PDF that must fail alone.
-"""
 import os
 import shutil
 import sys
@@ -44,7 +39,6 @@ def n_chunks(read, f):
 
 
 def edit_pdf(path: Path, find: str, replace: str):
-    """Replace one phrase inside a PDF (redact + insert), leaving the rest of the layout alone."""
     doc = pymupdf.open(str(path))
     for page in doc:
         hits = page.search_for(find)
@@ -91,7 +85,6 @@ for pipe, lister, read in [(d.LABEL_PIPE, d.list_labels, d.read_label_chunks),
     r = engine.run_pipeline(pipe, [a])
     check("drop file: its chunks removed", r.deleted == nb or r.deleted > 0, f"deleted {r.deleted}")
 
-    # text-less PDF fails alone
     blank = docs / ("labels" if pipe is d.LABEL_PIPE else "letters") / "zz_blank.pdf"
     bd = pymupdf.open()
     bd.new_page().draw_rect(pymupdf.Rect(50, 50, 200, 200))

@@ -1,5 +1,3 @@
-"""SrLC explorer: filterable table with CSV export (CSV rows)."""
-
 import pandas as pd
 import streamlit as st
 

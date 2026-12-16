@@ -1,5 +1,3 @@
-"""Knowledge graph section: blueprint stage 4 (Graph & serve) on FalkorDB, kept in step by CocoIndex."""
-
 from __future__ import annotations
 
 import html
@@ -34,7 +32,6 @@ def _setup_help(err: str) -> None:
 
 
 def _blueprint(nodes: dict, edges: set) -> None:
-    """The slide's four stages, with what each one holds right now."""
     csv = count_by(CSV_COLLECTION, "source_file")
     lab = count_by(LABELS_COLLECTION, "source_file")
     let = count_by(LETTERS_COLLECTION, "source_file")

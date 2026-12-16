@@ -1,5 +1,3 @@
-"""Passage search over ingested labels and/or approval letters."""
-
 from __future__ import annotations
 
 import streamlit as st
@@ -15,7 +13,6 @@ NAMES = {"labels": "Label", "letters": "Approval letter", "uploads": "Uploaded P
 
 
 def render(which: str):
-    """`which`: "labels", "letters" or "both"."""
     kinds = ["labels", "letters"] if which == "both" else [which]
     client = get_client()
     kinds = [k for k in kinds if client.collection_exists(SOURCES[k][0]) and client.count(SOURCES[k][0]).count]

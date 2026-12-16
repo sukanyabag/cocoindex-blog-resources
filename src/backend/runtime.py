@@ -1,10 +1,3 @@
-"""Process-wide singletons: Qdrant client, embedder, CocoIndex context keys and lifespan.
-
-Streamlit re-executes modules when source files change, but CocoIndex context keys, app names,
-the lifespan and the Qdrant file lock can only be created once per process. They therefore live in
-a module without a source file (so Streamlit does not watch it); a re-executed module reuses them.
-"""
-
 from __future__ import annotations
 
 import sys
@@ -16,7 +9,7 @@ from fastembed import TextEmbedding
 from qdrant_client import QdrantClient
 
 import cocoindex as coco
-from cocoindex._internal.environment import default_env_loop  # noqa: F401  (re-exported)
+from cocoindex._internal.environment import default_env_loop  # noqa: F401
 
 from .config import MODEL_NAME, state_dir
 
@@ -27,13 +20,13 @@ if not hasattr(_G, "QDRANT_DB"):
     _G.client = None
     _G.client_lock = threading.Lock()
 if not hasattr(_G, "pending"):
-    _G.pending = {}  # pipeline name -> files of the run in progress
-    _G.errors = {}  # pipeline name -> per-file errors of the run in progress
-    _G.apps = {}  # pipeline name -> coco.App (created once)
+    _G.pending = {}
+    _G.errors = {}
+    _G.apps = {}
 
 if not hasattr(_G, "FALKOR_DB"):
-    _G.FALKOR_DB = coco.ContextKey[object]("srlc_falkordb")  # falkordb.ConnectionFactory
-    _G.falkor_factory = None  # tests can set a stand-in factory before the first run
+    _G.FALKOR_DB = coco.ContextKey[object]("srlc_falkordb")
+    _G.falkor_factory = None
 
 QDRANT_DB = _G.QDRANT_DB
 EMBEDDER = _G.EMBEDDER
@@ -41,7 +34,6 @@ FALKOR_DB = _G.FALKOR_DB
 
 
 def falkor_factory():
-    """Connection factory for the knowledge-graph target (no connection is opened until first use)."""
     if _G.falkor_factory is None:
         from cocoindex.connectors import falkordb
 
@@ -51,7 +43,6 @@ def falkor_factory():
 
 
 def get_client() -> QdrantClient:
-    """Qdrant Local locks its folder to one client per process, so everything shares this one."""
     with _G.client_lock:
         if _G.client is None:
             path = state_dir() / "qdrant"
@@ -64,7 +55,6 @@ _embedder = None
 
 
 def get_embedder() -> TextEmbedding:
-    """Embedder for query-time use (the CocoIndex lifespan creates its own for ingestion)."""
     global _embedder
     if _embedder is None:
         _embedder = TextEmbedding(MODEL_NAME)
@@ -82,7 +72,7 @@ async def _lifespan(builder: coco.EnvironmentBuilder):
     builder.provide(QDRANT_DB, get_client())
     builder.provide(EMBEDDER, TextEmbedding(MODEL_NAME))
     from .config import kg_enabled
-    if kg_enabled():  # knowledge graph is opt-in (needs a FalkorDB server)
+    if kg_enabled():
         builder.provide(FALKOR_DB, falkor_factory())
     yield
 

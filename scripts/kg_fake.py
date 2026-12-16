@@ -1,11 +1,3 @@
-"""In-memory stand-in for a FalkorDB server, for tests on machines without one (e.g. no Docker).
-
-It executes exactly the Cypher statements the CocoIndex FalkorDB connector issues (node MERGE / DETACH
-DELETE, relationship MERGE / DELETE, index DDL) plus the read-side methods of backend.kg.graphdb.
-Anything else raises, so a connector change shows up as a test failure instead of being ignored.
-It is not a Cypher engine: the read-side Cypher of graphdb.FalkorBackend is not exercised by it.
-"""
-
 from __future__ import annotations
 
 import re
@@ -32,8 +24,8 @@ class _Result:
 
 class Store:
     def __init__(self):
-        self.nodes: dict[tuple[str, str], dict] = {}  # (label, id) -> props (incl. id)
-        self.rels: dict[tuple[str, str], tuple[tuple, tuple, dict]] = {}  # (type, rel id) -> (from, to, props)
+        self.nodes: dict[tuple[str, str], dict] = {}
+        self.rels: dict[tuple[str, str], tuple[tuple, tuple, dict]] = {}
         self.queries = 0
         self.writes = 0
 
@@ -93,7 +85,7 @@ class FakeAsyncGraph:
     async def query(self, q, params=None, **_):
         return self.store.execute(q, params or {})
 
-    async def execute_command(self, *args):  # GRAPH.CONSTRAINT: accepted, not enforced
+    async def execute_command(self, *args):
         return "PENDING"
 
 
@@ -107,8 +99,6 @@ class FakeFactory(falkordb.ConnectionFactory):
 
 
 class FakeBackend:
-    """Same methods as graphdb.FalkorBackend, over the in-memory store."""
-
     def __init__(self, store: Store):
         self.store = store
         self.vectors: dict[str, list[float]] = {}
@@ -138,8 +128,6 @@ class FakeBackend:
 
 
 def install(graph: str = "test_kg") -> Store:
-    """Route the knowledge graph (CocoIndex target + read side) to a fresh in-memory store.
-    Call before the first CocoIndex run of the process."""
     from backend.kg import graphdb
     from backend.runtime import _G
     store = Store()

@@ -1,9 +1,3 @@
-"""Joins between labels, approval letters and SrLC rows: by (application, supplement) and by date.
-
-A label gets its date from the approval letter of the same supplement. SrLC rows match a letter when
-the application number is the same and the SrLC supplement date equals the letter's signing date.
-"""
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -19,12 +13,10 @@ def _pairs(apps: list, supps: list) -> set[tuple[str, str]]:
 
 
 def refs(apps: list, supps: list) -> str:
-    """'020220/S-047 · 021425/S-030' (every application/supplement pair of a document)."""
     return " · ".join(f"{a}/{s}" for a, s in zip(apps or [], supps or []))
 
 
 def supp_for(apps: list, supps: list, app: str) -> str:
-    """Supplement of one application (a document can cover several, e.g. injection + bulk package)."""
     return next((s for a, s in zip(apps, supps) if a == app), supps[0] if supps else "")
 
 
@@ -36,7 +28,6 @@ def _date(s: str):
 
 
 def _revised(s: str):
-    """'5/2023' -> 2023-05-01; placeholders like 'x/2023' -> NaT."""
     try:
         m, y = s.split("/")
         return datetime(int(y), int(m), 1)
@@ -45,7 +36,6 @@ def _revised(s: str):
 
 
 def letters_table() -> pd.DataFrame:
-    """One row per ingested approval letter."""
     rows: dict[str, dict] = {}
     for p in scroll(LETTERS_COLLECTION):
         r = rows.setdefault(p["source_file"], {
@@ -64,7 +54,6 @@ def letters_table() -> pd.DataFrame:
 
 
 def labels_table() -> pd.DataFrame:
-    """One row per ingested label PDF, with the matched approval letter and date."""
     rows: dict[str, dict] = {}
     for p in scroll(LABELS_COLLECTION):
         r = rows.setdefault(p["source_file"], {
@@ -92,7 +81,6 @@ def labels_table() -> pd.DataFrame:
         letter_file.append(m.file if m is not None else "")
         doc_date.append(m.doc_date if m is not None else "")
     df["letter_file"], df["doc_date"] = letter_file, doc_date
-    # version date: letter signing date, else the label's own "Revised: m/yyyy", else unknown
     df["date"] = [(_date(d) if d else _revised(rv)) for d, rv in zip(df["doc_date"], df["revised"])]
     df["date_source"] = ["letter" if d else ("label" if pd.notna(_revised(rv)) else "unknown")
                          for d, rv in zip(df["doc_date"], df["revised"])]
@@ -101,13 +89,11 @@ def labels_table() -> pd.DataFrame:
 
 
 def label_versions(app: str) -> pd.DataFrame:
-    """Labels of one application, oldest first (letter date, then 'Revised', then supplement number)."""
     df = labels_table()
     return df[df["applications"].map(lambda a: app in a)].reset_index(drop=True)
 
 
 def srlc_rows(app: str, date: str) -> list[dict]:
-    """SrLC CSV rows for this application whose supplement date equals `date` (MM/DD/YYYY)."""
     if not date:
         return []
     return [p for p in scroll(CSV_COLLECTION)
@@ -115,7 +101,6 @@ def srlc_rows(app: str, date: str) -> list[dict]:
 
 
 def documents_for_srlc(letters: pd.DataFrame, labels: pd.DataFrame, app: str, date: str) -> dict:
-    """Letters and labels behind an SrLC row (same application, letter signed on the SrLC date)."""
     lt = letters[(letters["doc_date"] == date) & letters["applications"].map(lambda a: app in a)]
     pairs = {pr for r in lt.itertuples() for pr in _pairs(r.applications, r.supplements)}
     lb = labels[labels.apply(lambda r: bool(_pairs(r["applications"], r["supplements"]) & pairs), axis=1)] \

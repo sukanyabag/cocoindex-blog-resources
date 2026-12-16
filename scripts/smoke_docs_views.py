@@ -1,4 +1,3 @@
-"""Check the Use views for PDFs against scratch-ingested data: version compare, library, passage search."""
 import os, shutil, sys, tempfile
 from pathlib import Path
 
@@ -46,7 +45,6 @@ for s in sec.options[:3]:
     sec.set_value(s.split("  [")[0] if False else sec.options[0])
 at.run(); check(not at.exception, "section diff renders")
 
-# every section selectable without exceptions
 for o in at.selectbox(key="cmp_section").options:
     at.selectbox(key="cmp_section").set_value(o).run()
     if at.exception:
@@ -54,7 +52,6 @@ for o in at.selectbox(key="cmp_section").options:
 else:
     check(True, "all section diffs render")
 
-# passage search
 at2 = AppTest.from_file(str(ROOT / "src" / "app.py"), default_timeout=300)
 at2.session_state["nav_section"] = "Use"; at2.session_state["nav_source"] = "Drug labels"
 at2.run()
@@ -64,7 +61,6 @@ print([e.label for e in at2.expander][:3])
 at2.toggle[0].set_value(True).run()
 check(not at2.exception, "page preview with highlight renders")
 
-# library row selection can't be simulated; render the preview helper directly
 from ui.use import library
 t, v = library._table("labels"); print(v.to_string(max_colwidth=30))
 t, v = library._table("letters"); print(v.to_string(max_colwidth=30))

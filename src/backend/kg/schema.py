@@ -1,8 +1,5 @@
-"""Knowledge-graph schema: node labels and relationship types (each type joins one pair of labels)."""
-
 from __future__ import annotations
 
-# label -> (colour, what one node is)
 NODE_LABELS: dict[str, tuple[str, str]] = {
     "Drug": ("#00558c", "A drug product (brand name as in SrLC, or as named on a label)"),
     "Ingredient": ("#7b1fa2", "An active ingredient (generic name)"),
@@ -14,7 +11,6 @@ NODE_LABELS: dict[str, tuple[str, str]] = {
     "Section": ("#81c784", "A label section (or a letter's text), with its embedding vector"),
 }
 
-# relationship type -> (from label, to label)
 REL_TYPES: dict[str, tuple[str, str]] = {
     "HAS_INGREDIENT": ("Drug", "Ingredient"),
     "UNDER_APPLICATION": ("Drug", "Application"),
@@ -33,11 +29,10 @@ REL_TYPES: dict[str, tuple[str, str]] = {
 }
 
 VECTOR_LABEL, VECTOR_FIELD = "Section", "embedding"
-HIDDEN_PROPS = {"embedding"}  # too big to show or diff
+HIDDEN_PROPS = {"embedding"}
 
 
 def caption(n: dict) -> str:
-    """Short display name of a node."""
     lab = n.get("label", "")
     if lab in ("Drug", "Ingredient"):
         return n.get("name", n["id"])

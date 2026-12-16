@@ -1,19 +1,3 @@
-"""Stage 4 of the blueprint, Graph & serve: a CocoIndex app that keeps a FalkorDB graph in step.
-
-Flow of one sync:
-  Qdrant collections (stage 2 output: typed SrLC rows, label and letter chunks + their vectors)
-  -> resolve.build_graph (stage 3: entity resolution)
-  -> CocoIndex app `srlc_kg`: one memoized component per entity declares its node and its outgoing
-     relationships into FalkorDB node / relationship targets (plus a vector index on Section)
-  -> CocoIndex diffs the declared state against the last run: only new or changed entities are
-     written, entities that disappeared are deleted (with their relationships)
-  -> serve step: section vectors are stored as vecf32 for the vector index
-  -> before/after snapshots of FalkorDB give the node/edge-level change log of the run
-
-`register_auto_sync` makes it self-updating: every ingest run of a source pipeline is followed by a
-graph sync (if enabled and FalkorDB is reachable).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,7 +20,7 @@ from .resolve import Graph, build_graph
 from .schema import NODE_LABELS, REL_TYPES, VECTOR_FIELD, VECTOR_LABEL, caption
 
 PIPELINE = "kg"
-APP_NAME = "srlc_kg"  # changing it orphans the tracking state of the existing graph
+APP_NAME = "srlc_kg"
 COMPONENT = "kg_entity"
 SOURCE_PIPELINES = {"srlc_csv": "SrLC changes", "srlc_labels": "Drug labels", "srlc_letters": "Approval letters"}
 
@@ -55,8 +39,6 @@ class SyncResult:
     errors: list = field(default_factory=list)
 
 
-# ---- inputs ---------------------------------------------------------------------------------
-
 def _with_vectors(collection: str) -> list[tuple[dict, list[float]]]:
     client = get_client()
     if not client.collection_exists(collection):
@@ -66,7 +48,7 @@ def _with_vectors(collection: str) -> list[tuple[dict, list[float]]]:
         recs, offset = client.scroll(collection, limit=500, offset=offset, with_payload=True, with_vectors=True)
         for r in recs:
             v = r.vector
-            if isinstance(v, dict):  # named vectors: take the only one
+            if isinstance(v, dict):
                 v = next(iter(v.values()))
             out.append((r.payload, list(v)))
         if offset is None:
@@ -74,7 +56,6 @@ def _with_vectors(collection: str) -> list[tuple[dict, list[float]]]:
 
 
 def load_graph() -> tuple[Graph, dict]:
-    """The graph the stores imply right now, plus input sizes."""
     rows = list(scroll(CSV_COLLECTION))
     labels = _with_vectors(LABELS_COLLECTION)
     letters = _with_vectors(LETTERS_COLLECTION)
@@ -82,12 +63,8 @@ def load_graph() -> tuple[Graph, dict]:
     return build_graph(rows, labels, letters), inputs
 
 
-# ---- the CocoIndex app ----------------------------------------------------------------------
-
 @coco.fn(memo=True)
 async def kg_entity(item: dict, targets: dict) -> None:
-    """One entity: its node and its outgoing relationships. Memoized: an entity whose properties
-    and relationships are unchanged since the last run is skipped (nothing is written)."""
     n = item["node"]
     targets["nodes"][n["label"]].declare_record(row={k: v for k, v in n.items() if k != "label"})
     for rel, dst in item["edges"]:
@@ -112,10 +89,7 @@ def get_app() -> coco.App:
     return _G.apps[PIPELINE]
 
 
-# ---- diff -----------------------------------------------------------------------------------
-
 def diff_graphs(before: tuple[dict, set], after: tuple[dict, set]) -> list[dict]:
-    """Node- and relationship-level change records between two snapshots."""
     (bn, be), (an, ae) = before, after
     out = []
     for nid, n in an.items():
@@ -149,8 +123,6 @@ def count_changes(changes: list[dict], after: tuple[dict, set]) -> dict:
     return c
 
 
-# ---- run ------------------------------------------------------------------------------------
-
 async def _run(q: "queue.Queue") -> object:
     last = None
     async for snap in get_app().update().watch():
@@ -166,7 +138,6 @@ def _component(stats):
 
 def run_sync(trigger: str = "manual",
              progress_cb: Callable[[str, float, str], None] | None = None) -> SyncResult:
-    """Resolve the stores into a graph and sync it to FalkorDB. progress_cb(stage, fraction, text)."""
     db = graphdb.backend()
     err = db.ping()
     if err:
@@ -218,12 +189,9 @@ def run_sync(trigger: str = "manual",
 
 
 def reset() -> None:
-    """Delete the graph's nodes and relationships (CocoIndex drops the tables it owns) and its history."""
     asyncio.run_coroutine_threadsafe(get_app().drop(), default_env_loop()).result()
     runlog.clear_runs([PIPELINE])
 
-
-# ---- self-updating: sync after every ingest -------------------------------------------------
 
 def _settings_path():
     return state_dir() / "kg.json"
@@ -257,7 +225,7 @@ def _after_ingest(p, res) -> str | None:
     try:
         r = run_sync(trigger=f"auto: after {SOURCE_PIPELINES[p.name]} ingest")
         return "Knowledge graph updated: " + summary(r)
-    except Exception as e:  # noqa: BLE001  (the ingest itself succeeded)
+    except Exception as e:  # noqa: BLE001
         return f"Knowledge graph sync failed: {type(e).__name__}: {e}"
 
 

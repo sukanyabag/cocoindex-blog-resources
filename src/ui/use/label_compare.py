@@ -1,5 +1,3 @@
-"""Label version compare: pick two versions of a product's label and see what changed, section by section."""
-
 from __future__ import annotations
 
 import re
@@ -29,7 +27,6 @@ def _order(key: str) -> tuple:
 
 @st.cache_data(show_spinner=False)
 def _sections(file: str, block: int, version: tuple) -> dict[str, dict]:
-    """section key -> {title, text, page} for one label block of one PDF."""
     flt = qm.Filter(must=[qm.FieldCondition(key="source_file", match=qm.MatchValue(value=file)),
                           qm.FieldCondition(key="label_block", match=qm.MatchValue(value=block))])
     pts, off = [], None
@@ -48,7 +45,6 @@ def _sections(file: str, block: int, version: tuple) -> dict[str, dict]:
 
 @st.cache_data(show_spinner=False)
 def _letter_statement(letter_file: str, version: tuple) -> str:
-    """The sentence of the approval letter that says what the supplement provides for."""
     flt = qm.Filter(must=[qm.FieldCondition(key="source_file", match=qm.MatchValue(value=letter_file))])
     recs, _ = get_client().scroll(LETTERS_COLLECTION, scroll_filter=flt, limit=100, with_payload=True, with_vectors=False)
     text = " ".join(p.payload["text"] for p in sorted(recs, key=lambda r: r.payload["chunk_idx"]))
@@ -131,7 +127,6 @@ def render(version: tuple):
         names_srlc = ", ".join(sorted({r["drug_name"] for r in srlc}))
         st.caption(f"SrLC database lists safety-related labeling changes for this application on {vb['doc_date']}: {names_srlc}")
 
-    # --- section map: one bar per section, click to open its diff ---
     st.markdown("**Sections** (bar height = how much of the section changed; click a bar to open it)")
     fig = go.Figure()
     for status, color in STATUS_COLOR.items():

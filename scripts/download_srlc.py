@@ -1,14 +1,3 @@
-"""Download FDA Drug Safety-related Labeling Changes (SrLC), one CSV per month.
-
-Usage:
-    python scripts/download_srlc.py                  # 2024 and 2025
-    python scripts/download_srlc.py 2024 2025        # explicit years
-    python scripts/download_srlc.py 2024 --outdir data_2024
-
-Output files match the existing format, e.g.
-    data/Drug Safety-related Labeling Changes (SrLC)-Jan-2024.csv
-(the year is added to the name so they don't collide with the 2026 files).
-"""
 import argparse
 import calendar
 import csv
@@ -22,12 +11,10 @@ import requests
 URL = "https://www.accessdata.fda.gov/scripts/cder/safetylabelingchanges/index.cfm?event=searchResult.page"
 HEADER = ["Drug Name", "Active Ingredient", "Application Number", "Application Type",
           "Supplement Date", "Database Updated", "Link"]
-SECTIONS = ["BW", "C", "WP", "AR", "DI", "USP", "MG"]  # all labeling sections
+SECTIONS = ["BW", "C", "WP", "AR", "DI", "USP", "MG"]
 
 
 class TableParser(HTMLParser):
-    """Collects rows of <td> text from the results table."""
-
     def __init__(self):
         super().__init__()
         self.rows, self._row, self._cell = [], None, None
@@ -84,7 +71,7 @@ def main():
                 w.writerow(HEADER)
                 w.writerows(rows)
             print(f"{year}-{month:02d}: {len(rows):4d} rows -> {name}")
-            time.sleep(1)  # be polite to the server
+            time.sleep(1)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,3 @@
-"""Graph retrieval: vector search over section embeddings in FalkorDB, then walk the graph for context
-(which label version, which products, which supplement, letter and SrLC change are behind a passage)."""
-
 from __future__ import annotations
 
 from collections import defaultdict
@@ -40,7 +37,6 @@ def _index(edges):
 
 
 def context(sid: str, nodes: dict, out, inn) -> dict[str, list[str]]:
-    """Graph context of one section: owner document, products, supplements, letters, SrLC changes."""
     lvs, lets = list(inn[sid]["HAS_SECTION"]), list(inn[sid]["HAS_TEXT"])
     supps = sorted({sp for lv in lvs for sp in out[lv]["FOR_SUPPLEMENT"]} | {sp for lt in lets for sp in out[lt]["APPROVES"]})
     lets = sorted(set(lets) | {lt for sp in supps for lt in inn[sp]["APPROVES"]})

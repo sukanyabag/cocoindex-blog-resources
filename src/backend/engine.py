@@ -1,5 +1,3 @@
-"""Run a Pipeline: execute the CocoIndex app, report progress, diff the collection, write the logs."""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,10 +23,9 @@ class RunResult:
     seconds: float
     by_component: dict
     errors: list = field(default_factory=list)
-    notes: list = field(default_factory=list)  # messages from post-run hooks (e.g. knowledge-graph sync)
+    notes: list = field(default_factory=list)
 
 
-# name -> hook(pipeline, result) -> note or None; runs after every successful ingest run
 _POST_RUN_HOOKS: dict[str, Callable] = {}
 
 
@@ -61,7 +58,6 @@ async def _run(p: Pipeline, files: list[str], q: "queue.Queue") -> RunResult:
 
 def run_pipeline(p: Pipeline, files: list[str | Path],
                  progress_cb: Callable[[RunResult, object], None] | None = None) -> RunResult:
-    """Ingest `files` (always the full set to keep: CocoIndex deletes items whose source is gone)."""
     resolved = [str(Path(f).resolve()) for f in files]
     q: queue.Queue = queue.Queue()
     run_id = runlog.new_run_id()
@@ -86,7 +82,7 @@ def run_pipeline(p: Pipeline, files: list[str | Path],
     res = fut.result()
 
     counts = None
-    if before is not None:  # a failed diff must not fail the run; the run then has counts only
+    if before is not None:
         try:
             changes = diff_snapshots(before, snapshot(p.collection, p.key_field), p.annotate)
             runlog.write_changes(run_id, changes)
@@ -97,7 +93,7 @@ def run_pipeline(p: Pipeline, files: list[str | Path],
             counts = None
     hash_fn = p.extra.get("file_hash")
     hashes = {}
-    if hash_fn:  # lets the UI tell 'ingested' from 'changed on disk since the last run'
+    if hash_fn:
         for f in resolved:
             try:
                 hashes[Path(f).name] = hash_fn(Path(f))
@@ -107,7 +103,7 @@ def run_pipeline(p: Pipeline, files: list[str | Path],
     for name, hook in list(_POST_RUN_HOOKS.items()):
         try:
             note = hook(p, res)
-        except Exception as e:  # noqa: BLE001  (a hook must not fail the ingest)
+        except Exception as e:  # noqa: BLE001
             note = f"{name} failed: {type(e).__name__}: {e}"
         if note:
             res.notes.append(note)
@@ -115,7 +111,6 @@ def run_pipeline(p: Pipeline, files: list[str | Path],
 
 
 def reset(pipeline_names: list[str] | None = None) -> None:
-    """Drop collections + CocoIndex tracking (App.drop) and clear run/change history of the pipelines."""
     pipes = [p for p in all_pipelines() if pipeline_names is None or p.name in pipeline_names]
     for p in pipes:
         asyncio.run_coroutine_threadsafe(get_app(p).drop(), default_env_loop()).result()

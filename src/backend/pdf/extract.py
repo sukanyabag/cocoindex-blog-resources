@@ -1,5 +1,3 @@
-"""PDF -> ordered text lines per page (PyMuPDF). Handles two-column pages (label Highlights) and strips noise."""
-
 from __future__ import annotations
 
 import hashlib
@@ -14,29 +12,28 @@ _NOISE = [
     re.compile(r"^For current labeling information, please visit https://www\.fda\.gov/drugsatfda$", re.I),
     re.compile(r"^\s*Reference ID:\s*\d+\s*$", re.I),
     re.compile(r"^\s*Page \d+( of \d+)?\s*$", re.I),
-    re.compile(r"^\s*\d{1,3}\s*$"),  # bare page numbers
+    re.compile(r"^\s*\d{1,3}\s*$"),
 ]
 
 
 class NoTextError(Exception):
-    """The PDF has no extractable text (probably a scan)."""
+    pass
 
 
 @dataclass
 class Line:
     text: str
-    page: int  # 1-based
-    para_start: bool  # first line of a PDF text block (a paragraph, heading or list item)
+    page: int
+    para_start: bool
 
 
 @dataclass
 class Page:
-    number: int  # 1-based
+    number: int
     lines: list[Line]
 
 
 def clean(text: str) -> str:
-    """Normalise bullets / private-use glyphs / whitespace."""
     text = re.sub(r"[\uf0b7\uf0a7\uf02d\u2022\ufffd\uf0d8]+", "• ", text)
     return re.sub(r"\s+", " ", text).strip()
 
@@ -50,7 +47,6 @@ def file_hash(path: Path) -> str:
 
 
 def _order_blocks(blocks: list[tuple], width: float) -> list[tuple]:
-    """Reading order: single-column by (y, x); two-column pages: spanning header, left column, right column."""
     mid = width / 2
     left = [b for b in blocks if b[2] <= mid + 12]
     right = [b for b in blocks if b[0] >= mid - 12]
@@ -64,7 +60,6 @@ def _order_blocks(blocks: list[tuple], width: float) -> list[tuple]:
 
 
 def extract_pages(path: Path) -> list[Page]:
-    """Text of every page as clean lines, in reading order. Raises NoTextError if nothing is extractable."""
     doc = pymupdf.open(str(path))
     pages: list[Page] = []
     for i, page in enumerate(doc):

@@ -1,10 +1,3 @@
-"""Drug label and approval-letter PDFs (data/drug_label/labels, .../letters): one Qdrant point per chunk.
-
-Point key: "{file}|{block}|{section}|{chunk}", so editing one paragraph changes one chunk, not
-everything after it. Labels with several label blocks in one PDF (e.g. injection + bulk package)
-get one `label_block` index per block.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -64,7 +57,6 @@ def _sort_key(p: Path):
 
 
 def _doc_meta_cache(p: Path) -> dict:
-    """Cheap metadata for listing (no full parse): application + supplement from the file name."""
     import re
     pairs = re.findall(r"(\d{5,6})s(\d{2,3})", p.name, re.I)
     if pairs:
@@ -85,9 +77,6 @@ _META_CACHE: dict = {}
 
 
 def quick_meta(path: Path, kind: str) -> dict:
-    """Metadata for the Ingest table without embedding: pages, expected chunks, apps/supplements, date.
-
-    Cached per (file, mtime). On a parse failure the dict has an `error` instead."""
     key = (str(path), path.stat().st_mtime_ns, kind)
     if key in _META_CACHE:
         return _META_CACHE[key]
@@ -115,7 +104,6 @@ def ingested_chunks(collection: str) -> dict[str, int]:
 
 
 def last_run_hashes(pipeline: str) -> dict[str, str]:
-    """source_file -> content hash recorded by the latest run of the pipeline."""
     from ..runlog import load_runs
     runs = [r for r in load_runs(pipeline) if r.get("hashes")]
     return runs[-1]["hashes"] if runs else {}

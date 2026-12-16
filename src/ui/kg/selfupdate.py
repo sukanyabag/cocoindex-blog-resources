@@ -1,10 +1,3 @@
-"""Self-updating demo: trigger a real-world event, watch every stage react, replay what changed in the graph.
-
-Each event runs the real pipeline: the source's CocoIndex ingest (stages 1-2, vectors in Qdrant),
-then the knowledge-graph sync (stages 3-4) that the post-ingest hook starts. Events only change which
-files are ingested; files in data/ are never modified.
-"""
-
 from __future__ import annotations
 
 import pandas as pd
@@ -22,7 +15,6 @@ from ui.kg import data
 
 
 def _plan():
-    """What each event would do now: (key, title, icon, pipeline, files to ingest, what, help)."""
     csv_done = set(csv_src.ingested_file_counts())
     lab_done = set(count_by(LABELS_COLLECTION, "source_file"))
     let_done = set(count_by(LETTERS_COLLECTION, "source_file"))
@@ -68,7 +60,7 @@ def _fire(title: str, pipe, files) -> None:
                 s.write(n)
         else:
             st.session_state["kg_story_ingest"] = None
-        if len(data.kg_runs()) == n_runs:  # auto-sync is off (or failed): sync explicitly
+        if len(data.kg_runs()) == n_runs:
             s.write("**Stages 3-4:** resolving entities and syncing FalkorDB")
             sync.run_sync(trigger=f"demo: {title.lower()}")
         s.update(label=f"{title}: done", state="complete")
@@ -79,7 +71,6 @@ def _fire(title: str, pipe, files) -> None:
 
 
 def _story(run: dict) -> None:
-    """The four slide stages, with the numbers of the last event."""
     ing = st.session_state.get("kg_story_ingest")
     cc = run["change_counts"]
     inp = cc.get("inputs", {})

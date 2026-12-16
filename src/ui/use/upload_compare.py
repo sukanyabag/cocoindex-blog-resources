@@ -1,5 +1,3 @@
-"""Compare two PDFs (uploaded files and their earlier versions) paragraph by paragraph. No ingestion needed."""
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -19,7 +17,6 @@ KIND_LABEL = {"added": "Added", "changed": "Changed", "removed": "Removed"}
 
 
 def _options() -> dict[str, Path]:
-    """Label -> path for every uploaded file and its earlier versions (oldest first within one name)."""
     out: dict[str, Path] = {}
     for p in uploads.list_uploads():
         for i, h in enumerate(uploads.list_history(p.name), 1):
@@ -39,7 +36,6 @@ def render():
         st.info("Upload at least two PDFs, or upload a new version of one (same file name), to compare them here.")
         return
     names = list(opts)
-    # default: newest version of the most recently changed document vs the version before it
     with_hist = [p for p in uploads.list_uploads() if uploads.list_history(p.name)]
     if with_hist:
         latest = max(with_hist, key=lambda p: p.stat().st_mtime)

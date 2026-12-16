@@ -1,6 +1,3 @@
-"""End to end on a scratch copy: ingest 2023, add 2024, edit one row, re-ingest.
-Checks each run's summary against row counts. Never touches data/."""
-
 import csv, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 

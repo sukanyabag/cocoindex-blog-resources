@@ -1,5 +1,3 @@
-"""Run history (state/runs.jsonl) and row/chunk-level change logs (state/changes/<run_id>.jsonl)."""
-
 from __future__ import annotations
 
 import json
@@ -9,7 +7,7 @@ from pathlib import Path
 
 from .config import state_dir
 
-LEGACY_PIPELINE = "srlc_csv"  # runs written before the `pipeline` field existed were all CSV runs
+LEGACY_PIPELINE = "srlc_csv"
 
 
 def runs_path() -> Path:
@@ -47,7 +45,6 @@ def append_run(pipeline: str, res, files: list[str], run_id: str | None = None,
 
 
 def load_runs(pipeline: str | None = None) -> list[dict]:
-    """All runs (oldest first), optionally only one pipeline's. Old records default to the CSV pipeline."""
     p = runs_path()
     if not p.exists():
         return []
@@ -68,7 +65,6 @@ def write_changes(run_id: str, changes: list[dict]) -> None:
 
 
 def load_changes_raw(run_id: str) -> list[dict] | None:
-    """Change records of one run, or None if that run has no change log."""
     p = changes_path(run_id)
     if not p.exists():
         return None
@@ -76,7 +72,6 @@ def load_changes_raw(run_id: str) -> list[dict] | None:
 
 
 def clear_runs(pipelines: list[str] | None = None) -> None:
-    """Forget run history (and change logs) of the given pipelines; None = everything."""
     if pipelines is None:
         if runs_path().exists():
             runs_path().unlink()

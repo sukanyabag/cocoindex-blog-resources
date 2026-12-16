@@ -1,5 +1,3 @@
-"""Pieces shared by the SrLC and document dashboards: run history chart, clickable bar charts."""
-
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -8,10 +6,7 @@ MISSING = "(missing)"
 GREEN, AMBER, RED, GREY, BLUE = "#2e7d32", "#f9a825", "#c62828", "#b0bec5", "#1565c0"
 
 
-# ---------- run-level numbers -------------------------------------------------------
-
 def runs_df(runs: list[dict], files_label) -> pd.DataFrame:
-    """Run history -> frame with processed/skipped/total; `files_label(files)` names a run's files."""
     df = pd.DataFrame(runs)
     df["n"] = range(1, len(df) + 1)
     df["processed"] = df["added"] + df["updated"]
@@ -24,7 +19,6 @@ def runs_df(runs: list[dict], files_label) -> pd.DataFrame:
 
 
 def seconds_per_row(rd: pd.DataFrame) -> float | None:
-    """Observed cost of processing one row (embed + write), from runs that processed enough rows."""
     big = rd[rd["processed"] >= 20]
     if big.empty:
         return None
@@ -32,7 +26,6 @@ def seconds_per_row(rd: pd.DataFrame) -> float | None:
 
 
 def runs_chart(rd: pd.DataFrame, selected_id: str | None, key: str, unit: str = "rows"):
-    """Stacked bars per run: processed (new work) vs skipped (reused by CocoIndex). Click = select run."""
     hover = "<b>%{x}</b><br>%{customdata[1]}<br>%{fullData.name}: %{y} " + unit + "<extra></extra>"
     fig = go.Figure()
     for col, name, color in [("processed", f"Processed (new or edited {unit})", GREEN),
@@ -54,7 +47,6 @@ def runs_chart(rd: pd.DataFrame, selected_id: str | None, key: str, unit: str = 
 
 
 def hbar(data: pd.DataFrame, cat: str, key: str, order=None, horizontal=False, height=280):
-    """Stacked bar by change type; returns the clicked categories."""
     fig = go.Figure()
     for t, color in [("added", GREEN), ("edited", AMBER), ("removed", RED)]:
         d = data[data["change_type"] == t]
@@ -73,6 +65,3 @@ def hbar(data: pd.DataFrame, cat: str, key: str, order=None, horizontal=False, h
     ev = st.plotly_chart(fig, key=key, on_select="rerun", selection_mode="points", width="stretch")
     axis = "y" if horizontal else "x"
     return sorted({p[axis] for p in ev.selection.points})
-
-
-# ---------- change feed -------------------------------------------------------------

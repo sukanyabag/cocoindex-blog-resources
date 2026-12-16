@@ -1,5 +1,3 @@
-"""Ingest section for the PDF sources: one renderer used for Drug labels and for Approval letters."""
-
 import pandas as pd
 import streamlit as st
 
@@ -15,7 +13,6 @@ KINDS = {
                    folder="labels", noun="label", dir=labels_dir),
     "letters": dict(pipe=docs.LETTER_PIPE, lister=docs.list_letters, kind="letter", title="Approval letters",
                     folder="letters", noun="letter", dir=letters_dir),
-    # shown by ui/ingest/uploads.py (own Upload section), listed here so the "What changed" view can use it
     "uploads": dict(pipe=uploads.PIPE, lister=uploads.list_uploads, kind="upload", title="Uploaded PDFs",
                     folder="uploads", noun="upload", dir=uploads_dir, hint="Upload and ingest a PDF in the Upload section first"),
 }
@@ -45,7 +42,7 @@ def _table(cfg: dict, done: dict, hashes: dict) -> pd.DataFrame:
         rows.append({"Select": False, "File": p.name, "Application / supplement": refs,
                      "Date": m.get("doc_date") or (m.get("revised") and f"rev. {m['revised']}") or "",
                      "Pages": m["pages"], "Chunks": m["chunks"], "Status": status})
-    for name, n in done.items():  # ingested earlier but no longer on disk: the next run removes its chunks
+    for name, n in done.items():
         if name not in on_disk:
             rows.append({"Select": False, "File": name, "Application / supplement": "", "Date": "",
                          "Pages": 0, "Chunks": n, "Status": "deleted from disk"})
@@ -85,8 +82,6 @@ def render(which: str):
     run_sync = b2.button("Sync with folder", disabled=not done, key=f"{which}_sync",
                          help="Re-run on the files already ingested to pick up edits and deletions")
     if run_ingest or run_sync:
-        # CocoIndex deletes items whose source is no longer declared: pass ingested files (that still
-        # exist on disk) together with the newly selected ones.
         base = cfg["dir"]()
         keep = sorted(set(done) | set(chosen if run_ingest else []))
         paths = [base / f for f in keep if (base / f).exists()]

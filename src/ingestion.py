@@ -1,8 +1,3 @@
-"""Backwards-compatible facade over `backend` (the CSV pipeline). New code should import `backend`.
-
-Kept so existing scripts, `python src/main.py` and old import paths keep working.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -17,7 +12,7 @@ from backend.runlog import load_runs as _load_runs
 
 DATA_DIR = (
     csv_dir()
-)  # where the CSVs live (data/drug_safety, or data/ in the older layout)
+)
 from backend.sources import srlc_csv as csv_src
 
 

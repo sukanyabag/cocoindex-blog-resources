@@ -1,11 +1,3 @@
-"""Parse any readable PDF into sections (headings found heuristically) for chunking and comparing.
-
-Used for user uploads, where nothing is known about the document type. Headings are short lines that
-start a text block and look like "3.2 Title", "CHAPTER 4 ...", "Appendix B" or ALL CAPS. A document
-without recognisable headings becomes one section. Lines that repeat on at least half of the pages
-(running headers / footers) are dropped so they do not show up as changes.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -28,7 +20,7 @@ class ParsedDoc:
     pages: int
     units: list[Unit]
     title: str
-    text_hash: str  # hash of the text only (the same text saved by another PDF writer gives the same value)
+    text_hash: str
 
 
 def _allcaps(t: str) -> bool:
@@ -37,7 +29,6 @@ def _allcaps(t: str) -> bool:
 
 
 def _heading(ln: Line) -> tuple[str, str] | None:
-    """(key hint, title) if this line looks like a heading."""
     t = ln.text
     if not ln.para_start or len(t) > 90 or t.endswith((",", ";")):
         return None
@@ -65,7 +56,6 @@ def _slug(title: str) -> str:
 
 
 def parse_generic(path: Path) -> ParsedDoc:
-    """Raises NoTextError for scans. Section keys are stable across edits: the heading number or title slug."""
     pages = _drop_running_lines(extract_pages(path))
     lines = [ln for p in pages for ln in p.lines]
     units: list[Unit] = []

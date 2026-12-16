@@ -1,12 +1,3 @@
-"""End to end for the knowledge graph (blueprint stage 4) on scratch copies; data/ and state/ are untouched.
-
-    python scripts/e2e_kg.py            # in-memory FalkorDB stand-in (no server needed)
-    python scripts/e2e_kg.py --server   # a real FalkorDB at FALKORDB_URL, graph 'e2e_kg' (it is reset)
-
-Scenario: ingest one SrLC month (auto-sync builds the graph) -> letters -> two label versions ->
-re-sync with nothing changed -> next SrLC month -> withdraw a label version -> reset. After every step
-the graph in the store must equal what entity resolution says it should be (no stale nodes or edges).
-"""
 import os
 import shutil
 import sys
@@ -51,7 +42,6 @@ def last_kg():
 
 
 def consistent(step):
-    """The graph in FalkorDB == the graph resolution derives from the stores (ignoring vectors)."""
     want, _ = sync.load_graph()
     nodes, edges = graphdb.backend().snapshot()
     want_nodes = {k: {a: b for a, b in v.items() if a != "embedding"} for k, v in want.nodes.items()}
@@ -69,7 +59,6 @@ csvs = c.list_sources()
 labels = d.list_labels()
 letters = d.list_letters()
 
-# 1. first SrLC month: the post-ingest hook builds the graph
 res = engine.run_pipeline(c.PIPE, csvs[:1])
 check("auto-sync note on the ingest result", any("Knowledge graph updated" in n for n in res.notes), res.notes)
 r = last_kg()
@@ -80,7 +69,6 @@ check("ingredient resolved (brand -> generic)", ("HAS_INGREDIENT", "drug:ULTRAVI
 check("SrLC change -> drug", ("CHANGED", "chg:020220|04/25/2023", "drug:ULTRAVIST 150") in edges)
 first_nodes = r["change_counts"]["nodes_total"]
 
-# 2. approval letters
 engine.run_pipeline(d.LETTER_PIPE, letters)
 r = last_kg()
 nodes, edges = consistent("letters")
@@ -91,7 +79,6 @@ check("letter nodes added", r["change_counts"]["by_label"].get("Letter", {}).get
 check("letter -> supplement", any(e[0] == "APPROVES" for e in edges))
 check("letter text has a vector", len(getattr(graphdb.backend(), "vectors", {"x": 1})) > 0)
 
-# 3. two label versions
 engine.run_pipeline(d.LABEL_PIPE, labels[:2])
 r = last_kg()
 nodes, edges = consistent("two label versions")
@@ -107,7 +94,6 @@ check("label dated by its letter", lv[1]["date_source"] == "letter", lv[1].get("
 evid = [e for e in edges if e[0] == "EVIDENCED_BY"]
 check("SrLC change evidenced by a letter (date match)", len(evid) > 0, evid[:2])
 
-# 4. nothing changed: the sync writes nothing
 res = sync.run_sync(trigger="manual")
 cc = res.counts
 check("re-sync: no node/edge changes", cc["nodes_added"] == cc["nodes_edited"] == cc["nodes_removed"]
@@ -119,14 +105,12 @@ if not SERVER:
     sync.run_sync()
     check("re-sync: zero writes to FalkorDB", store.writes == w, store.writes - w)
 
-# 5. next SrLC month
 engine.run_pipeline(c.PIPE, csvs[:2])
 r = last_kg()
 consistent("SrLC May-2023")
 check("only new entities written", r["added"] > 0 and r["unchanged"] > r["added"], (r["added"], r["unchanged"]))
 check("May-2023 Ultravist change", "chg:020220|05/25/2023" in graphdb.backend().snapshot()[0])
 
-# 6. withdraw the newest label version
 gone = labels[1].name
 engine.run_pipeline(d.LABEL_PIPE, labels[:1])
 r = last_kg()
@@ -137,19 +121,16 @@ check("no relationship left pointing at it", not any(gone in s or gone in t for 
 check("change log lists the removal", any(ch.get("id") == f"label:{gone}" and ch["change_type"] == "removed"
                                           for ch in runlog.load_changes_raw(r["run_id"])))
 
-# 7. auto-sync off: ingest does not touch the graph
 sync.set_auto_sync(False)
 n_runs = len(runlog.load_runs("kg"))
 engine.run_pipeline(d.LABEL_PIPE, labels[:2])
 check("auto-sync off: no graph run", len(runlog.load_runs("kg")) == n_runs)
 sync.set_auto_sync(True)
 
-# 8. reset
 sync.reset()
 check("reset empties the graph", graphdb.backend().snapshot() == ({}, set()))
 check("reset clears the graph history", runlog.load_runs("kg") == [])
 
-# resolution unit checks
 check("norm_app", resolve.norm_app("20-220") == resolve.norm_app("20220") == "020220")
 check("brand", resolve.brand("ULTRAVIST 300 IN PLASTIC CONTAINER") == resolve.brand("ULTRAVIST (PHARMACY BULK)")
       == "ULTRAVIST")

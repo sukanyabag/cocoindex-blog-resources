@@ -1,5 +1,3 @@
-"""Cached data loaders for the Use views (invalidated whenever a run is added)."""
-
 import pandas as pd
 import streamlit as st
 
@@ -8,7 +6,6 @@ from backend.sources import srlc_csv
 
 
 def data_version() -> tuple:
-    """Changes whenever any pipeline finished a run (cache key)."""
     return tuple((r["pipeline"], r["time"]) for r in runlog.load_runs())
 
 

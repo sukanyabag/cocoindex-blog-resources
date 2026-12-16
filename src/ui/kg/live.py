@@ -1,5 +1,3 @@
-"""Live graph: explore what is in FalkorDB now (a neighbourhood around any entity, or the schema)."""
-
 from __future__ import annotations
 
 from collections import Counter

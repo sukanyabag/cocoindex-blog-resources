@@ -1,4 +1,3 @@
-"""Upload section checks on scratch state + uploads folder: validate, ingest, new version, compare, delete, UI render."""
 import os, shutil, sys, tempfile
 from pathlib import Path
 
@@ -40,9 +39,9 @@ V1 = [("1. Introduction", [para("intake"), para("labelling")]),
       ("2. Storage", [para("cold chain"), para("ambient")]),
       ("3. Reporting", [para("incident"), para("audit")])]
 V2 = [("1. Introduction", [para("intake"), para("labelling")]),
-      ("2. Storage", [para("cold chain").replace("temperature", "humidity"), para("ambient")]),  # edited
-      ("3. Reporting", [para("incident"), para("audit"), para("new regulatory")])]  # added
-V2[0] = ("1. Introduction", [para("intake")])  # removed one paragraph
+      ("2. Storage", [para("cold chain").replace("temperature", "humidity"), para("ambient")]),
+      ("3. Reporting", [para("incident"), para("audit"), para("new regulatory")])]
+V2[0] = ("1. Introduction", [para("intake")])
 
 ok = True
 def check(c, msg, extra=""):
@@ -87,7 +86,6 @@ check(uploads.save_upload("flat.pdf", flat).status == "new", "headingless PDF ac
 r = engine.run_pipeline(uploads.PIPE, uploads.list_uploads())
 check(r.failed == 0 and not r.errors, "headingless ingest ok", str(uploads.quick_meta(uploads_dir() / "flat.pdf")))
 
-# UI
 from streamlit.testing.v1 import AppTest
 at = AppTest.from_file(str(ROOT / "src" / "app.py"), default_timeout=300)
 at.session_state["nav_section"] = "Upload"; at.run()

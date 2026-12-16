@@ -1,5 +1,3 @@
-"""Upload section: add any readable PDF, ingest it with CocoIndex and see what changed when a new version arrives."""
-
 from datetime import datetime
 
 import pandas as pd
@@ -17,7 +15,6 @@ BADGE = {"new": ":green-badge[new]", "replaced": ":yellow-badge[new version]", "
 
 
 def _ingest():
-    """Run the pipeline over every uploaded file (CocoIndex removes chunks of files no longer listed)."""
     paths = uploads.list_uploads()
     total = sum(uploads.quick_meta(p)["chunks"] for p in paths)
     cb, bar = common.progress_runner(total, "chunks")
@@ -71,7 +68,7 @@ def render():
             _ingest()
         else:
             st.info("Nothing new to ingest.")
-        st.session_state["upl_gen"] = gen + 1  # clears the uploader on the next interaction
+        st.session_state["upl_gen"] = gen + 1
 
     done = uploads.ingested_chunks()
     hashes = docs.last_run_hashes(uploads.PIPE.name)

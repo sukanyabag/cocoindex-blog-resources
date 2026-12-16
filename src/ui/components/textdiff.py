@@ -1,5 +1,3 @@
-"""Word-level text diff rendered as HTML (green = added, red strikethrough = removed)."""
-
 from __future__ import annotations
 
 import difflib
@@ -15,7 +13,6 @@ def _tokens(s: str) -> list[str]:
 
 
 def diff_html(old: str, new: str, context: int = 25) -> str:
-    """Inline diff of two texts; long unchanged stretches are collapsed to '…' around the edits."""
     a, b = _tokens(old), _tokens(new)
     out: list[str] = []
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():

@@ -1,5 +1,3 @@
-"""Ingest section for the SrLC monthly CSVs."""
-
 from pathlib import Path
 
 import pandas as pd
@@ -17,7 +15,6 @@ def _row_count(path: str, mtime: float) -> int:
 
 
 def files_label(files: list[str]) -> str:
-    """['...-Jan-2023.csv', ...] -> 'Jan-2023 to May-2023 (5 files)'."""
     labels = [src.parse_file_period(Path(f))[0] for f in files]
     if not labels:
         return "-"
@@ -55,8 +52,6 @@ def render():
     st.caption(f"{len(chosen)} file(s) selected")
 
     if st.button("Ingest selected", type="primary", disabled=not chosen, key="csv_ingest"):
-        # CocoIndex deletes rows whose source is no longer declared, so always pass
-        # the already-ingested files together with the newly selected ones.
         keep = sorted(set(done) | set(chosen))
         paths = [csv_dir() / f for f in keep if (csv_dir() / f).exists()]
         total = sum(_row_count(str(p), p.stat().st_mtime) for p in paths)

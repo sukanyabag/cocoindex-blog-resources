@@ -1,10 +1,3 @@
-"""UI smoke test: render every page of the app (Streamlit AppTest) against a COPY of state/.
-
-Usage: python scripts/smoke_ui.py [--empty] [--ingest-docs] [state_dir]
-  --empty        start from an empty state (no data at all)
-  --ingest-docs  first ingest all label/letter PDFs into the scratch state, then render every page
-The live state/ is never opened (a scratch copy is used).
-"""
 import os
 import shutil
 import sys
@@ -18,7 +11,7 @@ src = Path(args[0]) if args else ROOT / "state"
 tmp = Path(tempfile.mkdtemp(prefix="srlc_smoke_"))
 state = tmp / "state"
 if src.exists() and not empty:
-    shutil.copytree(src, state, ignore=shutil.ignore_patterns("*.lock"))  # the running app holds the Qdrant lock
+    shutil.copytree(src, state, ignore=shutil.ignore_patterns("*.lock"))
 os.environ["SRLC_STATE_DIR"] = str(state)
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 sys.path.insert(0, str(ROOT / "src"))

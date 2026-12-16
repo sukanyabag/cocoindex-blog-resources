@@ -1,5 +1,3 @@
-"""Ingest-section pieces shared by the CSV and PDF sources."""
-
 from __future__ import annotations
 
 from typing import Callable
@@ -22,12 +20,11 @@ def result_cards(res, unit: str = "rows"):
     for col, (k, v) in zip(cols, [("Added", res.added), ("Updated", res.updated), ("Unchanged", res.unchanged),
                                   ("Deleted", res.deleted), ("Failed", res.failed), ("Seconds", round(res.seconds, 1))]):
         col.metric(k, v, help=f"{unit}" if k != "Seconds" else None)
-    for note in getattr(res, "notes", []):  # e.g. the knowledge-graph sync that follows every ingest
+    for note in getattr(res, "notes", []):
         (st.info if note.startswith("Knowledge graph updated") else st.warning)(note)
 
 
 def progress_runner(total: int, unit: str):
-    """(callback, bar) pair: a progress bar plus a live counts line for run_pipeline's progress_cb."""
     bar = st.progress(0.0, text="Starting...")
     live = st.empty()
 

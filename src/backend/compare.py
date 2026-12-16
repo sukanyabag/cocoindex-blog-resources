@@ -1,5 +1,3 @@
-"""Compare two PDFs paragraph by paragraph (no ingestion needed): which paragraphs are new, removed or reworded."""
-
 from __future__ import annotations
 
 import difflib
@@ -9,17 +7,17 @@ from pathlib import Path
 from .pdf.chunking import paragraphs
 from .pdf.extract import extract_pages
 
-PAIR_LIMIT = 4000  # max (old x new) paragraph pairs scored inside one replaced block
+PAIR_LIMIT = 4000
 
 
 @dataclass
 class Change:
-    kind: str  # added | removed | changed
+    kind: str
     old: str
     new: str
     old_page: int
     new_page: int
-    similarity: float  # 0..1, only meaningful for "changed"
+    similarity: float
 
 
 @dataclass
@@ -33,7 +31,6 @@ class Comparison:
 
     @property
     def overall(self) -> float:
-        """Share of paragraphs that are identical in both versions (0..1)."""
         total = max(self.paras_old, self.paras_new)
         return self.unchanged / total if total else 1.0
 
@@ -45,8 +42,7 @@ def doc_paragraphs(path: Path) -> tuple[list[tuple[str, int]], int]:
 
 
 def _pair(old: list[tuple[str, int]], new: list[tuple[str, int]]) -> list[Change]:
-    """Match the paragraphs of a replaced block: best similar pairs are 'changed', the rest added / removed."""
-    if len(old) * len(new) > PAIR_LIMIT:  # too big to score: pair by position
+    if len(old) * len(new) > PAIR_LIMIT:
         pairs = [(i, i) for i in range(min(len(old), len(new)))]
     else:
         scored = []
@@ -65,7 +61,6 @@ def _pair(old: list[tuple[str, int]], new: list[tuple[str, int]]) -> list[Change
         pairs.sort()
     done_o = {i for i, _ in pairs}
     done_n = {j for _, j in pairs}
-    # order the block by position in the new version; a removed paragraph sits before the next kept one
     rows: list[tuple[float, Change]] = []
     for i, j in pairs:
         sim = difflib.SequenceMatcher(None, old[i][0], new[j][0], autojunk=False).ratio()

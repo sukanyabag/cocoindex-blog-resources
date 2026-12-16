@@ -1,9 +1,3 @@
-"""SrLC dashboard: what each CocoIndex run processed vs skipped, and what changed in the data.
-
-Everything is click-driven: click a run bar to inspect that run, click month / ingredient bars
-to filter, click a product to expand its detail.
-"""
-
 from pathlib import Path
 
 import pandas as pd
@@ -31,7 +25,6 @@ def _diff_md(diff: dict) -> str:
 
 
 def _groups(f: pd.DataFrame) -> list[pd.DataFrame]:
-    """Rows sharing application number + supplement date form one group (e.g. strengths of a product)."""
     out = []
     for _, g in f.groupby(["application_number", "supplement_date"], sort=False):
         out.append(g)
@@ -86,8 +79,6 @@ def _card(g: pd.DataFrame, all_df: pd.DataFrame, docs: tuple):
         st.caption(f"No other label changes recorded for application {app}.")
 
 
-# ---------- main --------------------------------------------------------------------
-
 @st.cache_data(show_spinner=False)
 def _docs_tables(version: tuple):
     return links.letters_table(), links.labels_table()
@@ -109,7 +100,6 @@ def render(all_df: pd.DataFrame):
     is_latest = cur["n"] == rd["n"].iloc[-1]
     rate = seconds_per_row(rd)
 
-    # ---- 1. the CocoIndex story across runs (click a bar to inspect that run) ----
     st.subheader("What CocoIndex did on each run")
     st.caption("Each bar is one ingest run. Green is work CocoIndex actually did; grey is rows it recognised as "
                "unchanged and left alone. Click a bar to inspect that run.")
@@ -118,7 +108,6 @@ def render(all_df: pd.DataFrame):
         st.session_state["dash_run"] = clicked
         st.rerun()
 
-    # ---- 2. headline for the selected run ----
     when = cur["when"].strftime("%b %d, %H:%M")
     total_cost_note = ""
     saved = None
@@ -156,7 +145,6 @@ def render(all_df: pd.DataFrame):
         st.success("No data changed in this run, so CocoIndex did no work: every row was already up to date.")
         return
 
-    # ---- 3. what changed ----
     st.subheader("What changed in the data")
     focus = st.pills("Show", FOCUS, default="All changes", key=f"dash_focus_{gen}") or "All changes"
     base = ch

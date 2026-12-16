@@ -1,20 +1,3 @@
-"""Stage 3 of the blueprint, Resolve: typed payloads (SrLC rows, label and letter chunks) -> one graph.
-
-Pure functions, no I/O: `build_graph` takes what the vector pipelines stored and returns the nodes
-and edges the graph should contain right now. The CocoIndex app in `sync.py` declares that state;
-CocoIndex works out what to add, update and delete in FalkorDB.
-
-Entity resolution done here:
-- application numbers: '20220' (SrLC), '20-220' / '020220' (letters, label file names) -> '020220'
-- brand <-> generic: each drug product points at its active ingredients ('A; B' -> two ingredients);
-  a row with no ingredient inherits it from a sibling product of the same application
-- renamed products: an application whose product names all change brand at a later SrLC date
-- letter <-> label <-> SrLC: same (application, supplement) for letter and label; an SrLC change
-  is evidenced by the letter of that application signed on the SrLC supplement date
-- label product -> drug products: the label's brand ('ULTRAVIST Injection' -> ULTRAVIST) matched
-  to the SrLC products of the label's applications
-"""
-
 from __future__ import annotations
 
 import re
@@ -33,8 +16,8 @@ _GENERIC_WORDS = {"INJECTION", "TABLETS", "TABLET", "CAPSULES", "IMAGING", "BULK
 
 @dataclass
 class Graph:
-    nodes: dict[str, dict] = field(default_factory=dict)  # id -> {"label": ..., "id": ..., props}
-    edges: set[tuple[str, str, str]] = field(default_factory=set)  # (rel type, from id, to id)
+    nodes: dict[str, dict] = field(default_factory=dict)
+    edges: set[tuple[str, str, str]] = field(default_factory=set)
 
     def node(self, label: str, nid: str, **props) -> str:
         cur = self.nodes.setdefault(nid, {"label": label, "id": nid})
@@ -60,12 +43,10 @@ def norm_name(s: str) -> str:
 
 
 def norm_app(num: str) -> str:
-    """'20220' / '20-220' / '020220' -> '020220'."""
     return re.sub(r"\D", "", str(num or "")).zfill(6)
 
 
 def brand(name: str) -> str:
-    """'ULTRAVIST 300 IN PLASTIC CONTAINER' -> 'ULTRAVIST'; 'ULTRAVIST (PHARMACY BULK)' -> 'ULTRAVIST'."""
     toks = re.findall(r"[A-Z0-9][A-Z0-9\-]*", norm_name(name))
     toks = [t for t in toks if not t.isdigit()]
     return toks[0] if toks else ""
@@ -76,19 +57,16 @@ def ingredients(s: str) -> list[str]:
 
 
 def _iso(d) -> str:
-    return "" if d is None or d != d else d.strftime("%Y-%m-%d")  # d != d: NaT
+    return "" if d is None or d != d else d.strftime("%Y-%m-%d")
 
 
 def _unit(v) -> list[float]:
     a = np.asarray(v, dtype=np.float32)
     n = float(np.linalg.norm(a))
-    return (a / n if n else a).round(6).tolist()  # rounded: stable fingerprints across runs
+    return (a / n if n else a).round(6).tolist()
 
-
-# ---------------------------------------------------------------------------------------------
 
 def _srlc(g: Graph, rows: list[dict]) -> dict[str, list[str]]:
-    """Drug / Ingredient / Application / SafetyChange nodes. Returns application id -> drug ids."""
     by_app: dict[str, list[dict]] = defaultdict(list)
     for r in rows:
         by_app[norm_app(r["application_number"])].append(r)
@@ -104,13 +82,13 @@ def _srlc(g: Graph, rows: list[dict]) -> dict[str, list[str]]:
             drugs.append(did)
             g.edge("UNDER_APPLICATION", did, app_id)
             ings = ingredients(r["active_ingredient"])
-            if not ings and inherited:  # resolved from a sibling product of the same application
+            if not ings and inherited:
                 g.nodes[did]["ingredient_inferred"] = True
             for ing in ings or inherited:
                 g.edge("HAS_INGREDIENT", did, g.node("Ingredient", f"ing:{ing}", name=ing))
         app_drugs[app_id] = sorted(set(drugs))
 
-        events: dict[str, list[dict]] = defaultdict(list)  # one safety change per (application, date)
+        events: dict[str, list[dict]] = defaultdict(list)
         for r in rs:
             events[r["supplement_date"]].append(r)
         for date, ev in events.items():
@@ -122,7 +100,6 @@ def _srlc(g: Graph, rows: list[dict]) -> dict[str, list[str]]:
             for e in ev:
                 g.edge("CHANGED", cid, f"drug:{norm_name(e['drug_name'])}")
 
-        # renamed products: at a later date every product name has a brand never seen before
         seen: set[str] = set()
         prev: list[str] = []
         for date in sorted(events, key=lambda d: (_date(d) is None or _date(d) != _date(d), _date(d))):
@@ -151,7 +128,6 @@ def _section_vector(chunks: list[tuple[dict, list[float]]]) -> list[float]:
 
 
 def _letters(g: Graph, chunks: list[tuple[dict, list[float]]]) -> dict[tuple[str, str], dict]:
-    """Letter nodes (+ one text node each, with its vector). Returns (app, supp) -> letter node."""
     by_file: dict[str, list] = defaultdict(list)
     for p, v in chunks:
         by_file[p["source_file"]].append((p, v))
@@ -187,11 +163,10 @@ def _labels(g: Graph, chunks: list[tuple[dict, list[float]]], letters: dict, app
         letter = next((letters[pr] for pr in pairs if pr in letters), None)
         date = _date(letter["letter_date"]) if letter else _revised(revised)
         versions.append((f, cs, apps, pairs, blocks, revised, letter, date))
-    # oldest first: letter signing date, else the label's own 'Revised' date, then supplement number
     versions.sort(key=lambda v: (v[7] is None or v[7] != v[7], v[7] if v[7] == v[7] else 0,
                                  int(v[3][0][1].split("-")[-1]) if v[3] else 0, v[0]))
 
-    prev_by_app: dict[str, tuple[str, dict]] = {}  # primary application -> (label id, {(block, key): text})
+    prev_by_app: dict[str, tuple[str, dict]] = {}
     n_by_app: dict[str, int] = defaultdict(int)
     for f, cs, apps, pairs, blocks, revised, letter, date in versions:
         primary = apps[0] if apps else ""
@@ -204,7 +179,6 @@ def _labels(g: Graph, chunks: list[tuple[dict, list[float]]], letters: dict, app
         for app, supp in pairs:
             g.edge("FOR_SUPPLEMENT", lid, _supplement(g, app, supp))
 
-        # label product -> drug products of the label's applications with the same brand
         brands = {brand(re.sub(r"\(.*?\)", "", p)) for p in products} - {"", "LABEL"} - _GENERIC_WORDS
         linked = False
         for app in apps:
@@ -212,7 +186,7 @@ def _labels(g: Graph, chunks: list[tuple[dict, list[float]]], letters: dict, app
                 if g.nodes[did]["brand"] in brands:
                     g.edge("HAS_LABEL_VERSION", did, lid)
                     linked = True
-        if not linked:  # not in the SrLC data (yet): the label itself names the product
+        if not linked:
             for b in sorted(brands):
                 did = g.node("Drug", f"drug:{b}", name=b, brand=b, source="label")
                 g.nodes[did].setdefault("applications", apps)
@@ -250,7 +224,6 @@ def _labels(g: Graph, chunks: list[tuple[dict, list[float]]], letters: dict, app
 
 
 def _evidence(g: Graph, letters: dict) -> None:
-    """SrLC change -> the approval letter of the same application signed on the SrLC supplement date."""
     by_app_date: dict[tuple[str, str], set[str]] = defaultdict(set)
     for (app, _), lt in letters.items():
         by_app_date[(app, lt["letter_date"])].add(lt["id"])
@@ -262,7 +235,6 @@ def _evidence(g: Graph, letters: dict) -> None:
 
 def build_graph(srlc_rows: list[dict], label_chunks: list[tuple[dict, list[float]]],
                 letter_chunks: list[tuple[dict, list[float]]]) -> Graph:
-    """The whole knowledge graph from the three vector collections' payloads (+ chunk vectors)."""
     g = Graph()
     app_drugs = _srlc(g, srlc_rows)
     letters = _letters(g, letter_chunks)

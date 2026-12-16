@@ -1,12 +1,3 @@
-"""UI smoke test of the Knowledge graph section (Streamlit AppTest) on a COPY of state/.
-
-    python scripts/smoke_kg_ui.py            # in-memory FalkorDB stand-in
-    python scripts/smoke_kg_ui.py --server   # a real FalkorDB at FALKORDB_URL (graph 'smoke_kg', reset first)
-
-Builds the graph from the copied vector stores, renders every tab, fires the self-updating demo events
-(new label version, withdraw it, re-sync) and checks the graph after each. Also renders the page with no
-FalkorDB reachable (setup instructions, no exception).
-"""
 import os
 import shutil
 import sys
@@ -28,7 +19,7 @@ from streamlit.testing.v1 import AppTest  # noqa: E402
 
 from backend import runlog  # noqa: E402
 from backend.kg import graphdb, sync  # noqa: E402
-from backend.sources import documents as d  # noqa: E402  (registers the pipelines)
+from backend.sources import documents as d  # noqa: E402
 from backend.sources import srlc_csv  # noqa: E402, F401
 from backend.store import count_by  # noqa: E402
 from backend.config import LABELS_COLLECTION  # noqa: E402
@@ -54,7 +45,6 @@ def exc(at):
     return [e.value for e in at.exception]
 
 
-# no server reachable: setup help instead of a crash
 graphdb.use_backend(graphdb.FalkorBackend("falkor://127.0.0.1:1", "nothing"))
 at = app()
 check("no server: no exception", not exc(at), exc(at))
@@ -82,7 +72,6 @@ check("schema overview renders", not exc(at), exc(at))
 at = app(kg_live_label="LabelVersion", kg_live_depth=3)
 check("neighbourhood of a label version renders", not exc(at), exc(at))
 
-# self-updating demo: a new label version arrives
 labels_before = set(count_by(LABELS_COLLECTION, "source_file"))
 nxt = next((p.name for p in d.list_labels() if p.name not in labels_before), None)
 if nxt:

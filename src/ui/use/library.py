@@ -1,5 +1,3 @@
-"""Document library: every ingested label / letter, with a page preview and links to related documents."""
-
 from __future__ import annotations
 
 import pandas as pd
@@ -29,7 +27,6 @@ def _table(which: str) -> pd.DataFrame:
 
 
 def render_preview(path, page: int | None = None, highlight: str | None = None, key: str = "prev"):
-    """Page picker + rendered page image (shared with passage search)."""
     if not path.exists():
         st.warning(f"{path.name} is no longer on disk.")
         return
@@ -40,7 +37,6 @@ def render_preview(path, page: int | None = None, highlight: str | None = None, 
 
 
 def _uploads_table():
-    """One row per ingested uploaded PDF (from its chunks)."""
     rows: dict[str, dict] = {}
     for p in scroll(UPLOADS_COLLECTION):
         r = rows.setdefault(p["source_file"], {"file": p["source_file"], "chunks": 0, "pages": 0, "sections": set()})

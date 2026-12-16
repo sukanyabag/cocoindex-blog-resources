@@ -1,5 +1,3 @@
-"""SrLC monthly CSVs (FDA Drug Safety-related Labeling Changes): one Qdrant point per CSV row."""
-
 from __future__ import annotations
 
 import csv
@@ -15,7 +13,6 @@ PIPELINE = "srlc_csv"
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 _FILE_RE = re.compile(r"-([A-Za-z]{3})-(\d{4})\.csv$")
 
-# CSV column -> payload key. Snake_case because Qdrant filters can't address keys with spaces.
 COLUMNS = {
     "Drug Name": "drug_name",
     "Active Ingredient": "active_ingredient",
@@ -29,7 +26,6 @@ PAYLOAD_COLUMNS = ["row_key", *COLUMNS.values(), "source_file", "period", "year"
 
 
 def parse_file_period(path: Path) -> tuple[str, int, int]:
-    """'...-Apr-2023.csv' -> ('Apr-2023', 2023, 4)."""
     m = _FILE_RE.search(path.name)
     if not m:
         raise ValueError(f"Cannot parse month/year from file name: {path.name}")
@@ -38,12 +34,10 @@ def parse_file_period(path: Path) -> tuple[str, int, int]:
 
 
 def row_key(r: dict) -> str:
-    """Application Number + Supplement Date + Drug Name."""
     return f"{r['application_number']}|{r['supplement_date']}|{r['drug_name']}"
 
 
 def read_rows(path: Path) -> list[tuple[str, dict]]:
-    """[(row_key, row)] for one CSV, with source_file / period / year / month added."""
     label, year, month = parse_file_period(path)
     out = []
     with open(path, newline="", encoding="utf-8-sig") as f:
@@ -72,16 +66,12 @@ def csv_row_count(path: Path) -> int:
 
 
 def list_sources() -> list[Path]:
-    """CSV files, ordered chronologically."""
     return sorted(csv_dir().glob("*.csv"), key=lambda p: parse_file_period(p)[1:])
 
 
 def ingested_file_counts() -> dict[str, int]:
-    """source_file -> number of rows currently in Qdrant."""
     return count_by(CSV_COLLECTION, "source_file")
 
-
-# ---- change flags: first-time application numbers and renames ---------------------------
 
 def _base(name: str) -> str:
     return (name.split() or [""])[0].upper()
@@ -106,7 +96,6 @@ def count_changes(changes: list[dict]) -> dict:
 
 
 def load_changes(run_id: str):
-    """Row-level changes of one run as a DataFrame, or None if that run has no change log."""
     import pandas as pd
 
     from ..runlog import load_changes_raw
@@ -121,7 +110,6 @@ def load_changes(run_id: str):
 
 
 def load_points_df():
-    """All rows in the collection as a DataFrame (no vectors)."""
     import pandas as pd
 
     df = pd.DataFrame(list(scroll(CSV_COLLECTION)), columns=PAYLOAD_COLUMNS)

@@ -1,5 +1,3 @@
-"""Cypher console (read-only) and sync controls / history of the knowledge graph."""
-
 from __future__ import annotations
 
 import pandas as pd

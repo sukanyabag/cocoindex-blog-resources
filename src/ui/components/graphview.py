@@ -1,12 +1,3 @@
-"""Interactive graph view (vis-network in an iframe): drag, zoom, hover, click a node for its properties.
-
-Nodes and edges may carry `change` = 'added' | 'edited' | 'removed'. Then the view can replay the update:
-it starts from the graph as it was (removed items in red, added ones hidden), then removes, adds
-and flashes the edited items one after another, ending on the graph as it is now.
-
-vis-network is inlined from the copy bundled with pyvis (works offline), else loaded from a CDN.
-"""
-
 from __future__ import annotations
 
 import html
@@ -46,7 +37,6 @@ def _tooltip(n: dict) -> str:
 
 def render(nodes: list[dict], edges: list[tuple[str, str, str, str | None]], height: int = 620,
            replay: bool = False, focus: list[str] | None = None) -> None:
-    """nodes: snapshot dicts (+ '_caption', optional 'change', '_dim'); edges: (type, src, dst, change)."""
     vn, ve = [], []
     for n in nodes:
         base = NODE_LABELS.get(n["label"], ("#90a4ae", ""))[0]
@@ -150,4 +140,4 @@ if (REPLAY) {{
   }};
 }}
 </script></body></html>"""
-    st.iframe(page, height=height)  # all data in the page is escaped (JSON, side panel, legend)
+    st.iframe(page, height=height)

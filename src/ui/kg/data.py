@@ -1,5 +1,3 @@
-"""Knowledge-graph data for the views: a cached FalkorDB snapshot, neighbourhoods, run diffs."""
-
 from __future__ import annotations
 
 from collections import defaultdict
@@ -11,7 +9,6 @@ from backend.config import falkordb_graph, falkordb_url
 from backend.kg import graphdb
 from backend.kg.schema import caption
 
-# when a diff is too big to draw, show the most telling entity types first
 _DIFF_PRIORITY = ["LabelVersion", "Letter", "SafetyChange", "Supplement", "Drug", "Application", "Ingredient", "Section"]
 
 
@@ -31,7 +28,6 @@ def _snapshot(version: tuple):
 
 
 def snapshot() -> tuple[dict[str, dict], set[tuple[str, str, str]]]:
-    """Whole graph (no vectors), re-read after every sync or when the user refreshes."""
     return _snapshot(_version())
 
 
@@ -48,7 +44,6 @@ def adjacency(edges) -> dict[str, list[tuple[str, str]]]:
 
 
 def neighbourhood(nodes: dict, edges, seeds: list[str], depth: int, hide: set[str], max_nodes: int) -> set[str]:
-    """Breadth-first from the seeds; hidden labels are neither shown nor walked through."""
     adj = adjacency(edges)
     keep, frontier = set(seeds), list(seeds)
     for _ in range(depth):
@@ -72,7 +67,6 @@ def view(nodes: dict, edges, ids: set[str]) -> tuple[list[dict], list[tuple]]:
 
 
 def run_diff_view(run: dict, nodes: dict, edges, max_changed: int = 160, context: int = 60):
-    """(vis nodes, vis edges, note) for one sync: its changes plus a little unchanged context."""
     changes = runlog.load_changes_raw(run["run_id"]) or []
     node_ch = [c for c in changes if c["kind"] == "node"]
     edge_ch = [c for c in changes if c["kind"] == "edge"]
@@ -88,7 +82,6 @@ def run_diff_view(run: dict, nodes: dict, edges, max_changed: int = 160, context
             props = c.get("props") or {"label": c["label"], "id": c["id"]}
         shown[c["id"]] = {**props, "label": c["label"], "change": c["change_type"]}
     removed_ids = {c["id"] for c in node_ch if c["change_type"] == "removed"}
-    # endpoints of changed relationships, and some unchanged neighbours for context (dimmed)
     for c in edge_ch:
         for nid in (c["src"], c["dst"]):
             if nid not in shown and nid in nodes and (c["src"] in shown or c["dst"] in shown):
@@ -109,6 +102,5 @@ def run_diff_view(run: dict, nodes: dict, edges, max_changed: int = 160, context
     present = {(t, s, d) for t, s, d, _ in ve}
     ve += [(t, s, d, ch) for (t, s, d), ch in changed_edges.items()
            if (t, s, d) not in present and s in shown and d in shown]
-    # a removed node's own relationships are removed with it
     ve = [(t, s, d, "removed" if (s in removed_ids or d in removed_ids) else ch) for t, s, d, ch in ve]
     return list(shown.values()), ve, note

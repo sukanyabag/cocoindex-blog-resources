@@ -1,12 +1,3 @@
-"""Read side of the knowledge graph in FalkorDB: health check, snapshot, vectors, retrieval, Cypher.
-
-Writes of nodes and relationships go through CocoIndex (sync.py). The only direct write is
-`write_vectors`: the CocoIndex connector stores a vector as a plain list, while FalkorDB's vector
-index only covers vecf32 values, so the serve step converts the section vectors after each sync.
-
-`use_backend` swaps the backend (tests use an in-memory stand-in with the same methods).
-"""
-
 from __future__ import annotations
 
 import numpy as np
@@ -30,7 +21,6 @@ class FalkorBackend:
         return self._client().select_graph(self.graph_name)
 
     def ping(self) -> str | None:
-        """None when the server answers, else the error message."""
         try:
             self._client().connection.ping()
             return None
@@ -42,7 +32,6 @@ class FalkorBackend:
         return self.graph_name in self._client().list_graphs()
 
     def snapshot(self) -> tuple[dict[str, dict], set[tuple[str, str, str]]]:
-        """(id -> node properties incl. 'label', {(rel type, from id, to id)}) for the whole graph."""
         if not self.exists():
             return {}, set()
         g = self._graph()
@@ -62,21 +51,19 @@ class FalkorBackend:
                     f"SET s.{VECTOR_FIELD} = vecf32(r.v)", {"rows": batch})
 
     def vector_search(self, vec: list[float], k: int) -> tuple[list[tuple[str, float]], str]:
-        """[(section id, cosine similarity)] best first, plus how it was searched."""
         g = self._graph()
         try:
             res = g.query(f"CALL db.idx.vector.queryNodes('{VECTOR_LABEL}', '{VECTOR_FIELD}', $k, vecf32($q)) "
                           "YIELD node, score RETURN node.id, score", {"k": k, "q": vec}).result_set
-            if res:  # FalkorDB returns the cosine distance
+            if res:
                 return [(nid, 1.0 - float(score)) for nid, score in res], "FalkorDB vector index"
-        except Exception:  # noqa: BLE001  (index not ready: fall back to an exact scan)
+        except Exception:  # noqa: BLE001
             pass
         rows = g.query(f"MATCH (s:{VECTOR_LABEL}) WHERE s.{VECTOR_FIELD} IS NOT NULL "
                        f"RETURN s.id, s.{VECTOR_FIELD}").result_set
         return _exact(vec, rows, k), "exact scan (vector index not available)"
 
     def cypher(self, query: str, params: dict | None = None) -> tuple[list[str], list[list]]:
-        """Read-only query (GRAPH.RO_QUERY: writes are refused by the server)."""
         res = self._graph().ro_query(query, params or {}, timeout=15000)
         cols = [h[1] if isinstance(h, (list, tuple)) else str(h) for h in (res.header or [])]
         return cols, [list(r) for r in res.result_set]
@@ -109,7 +96,6 @@ def use_backend(b) -> None:
 
 
 def browser_url() -> str:
-    """The FalkorDB browser shipped in the falkordb/falkordb image (port 3000 on the same host)."""
     from urllib.parse import urlsplit
     host = urlsplit(falkordb_url()).hostname or "localhost"
     return f"http://{host}:3000"

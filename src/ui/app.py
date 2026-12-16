@@ -1,8 +1,5 @@
-"""Streamlit entry point: Ingest | Use, for three sources (SrLC changes, Drug labels, Approval letters)."""
-
 import streamlit as st
 
-# Importing the sources registers every pipeline with the backend (needed by "reset all").
 from backend.sources import documents as _documents  # noqa: F401
 from backend.sources import srlc_csv as _srlc_csv  # noqa: F401
 from backend.sources import uploads as _uploads  # noqa: F401
@@ -16,8 +13,8 @@ from ui.use.data import csv_df, data_version
 
 SOURCES = ["SrLC changes", "Drug labels", "Approval letters"]
 SECTIONS = ["Ingest", "Use", "Upload"]
-if kg_enabled():  # opt-in: SRLC_ENABLE_KG=1 and a FalkorDB server (Linux / macOS / WSL)
-    from backend.kg import sync as _kg_sync  # noqa: F401  (registers the post-ingest graph sync)
+if kg_enabled():
+    from backend.kg import sync as _kg_sync  # noqa: F401
     from ui.kg import page as kg_page
     SECTIONS.append("Knowledge graph")
 
@@ -68,17 +65,17 @@ def _upload_section():
 
 
 def main():
-    wide = kg_enabled() and st.session_state.get("nav_section") == "Knowledge graph"  # graph views need the width
+    wide = kg_enabled() and st.session_state.get("nav_section") == "Knowledge graph"
     st.set_page_config(page_title="SrLC Label Change Tracker", layout="wide" if wide else "centered")
     st.title("Drug Safety Label Change Tracker")
 
     section = st.segmented_control("Section", SECTIONS, default=SECTIONS[0], key="nav_section",
                                    label_visibility="collapsed") or SECTIONS[0]
-    if section == "Knowledge graph" and kg_enabled():  # blueprint stage 4: FalkorDB graph kept in step by CocoIndex
+    if section == "Knowledge graph" and kg_enabled():
         st.divider()
         kg_page.render()
         return
-    if section == "Upload":  # independent of the data/ folders: own storage, pipeline and views
+    if section == "Upload":
         st.divider()
         _upload_section()
         return

@@ -127,13 +127,11 @@ const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const fmtT = d => d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
 
-/* ---------- generic incremental pipeline (CocoIndex semantics) ---------- */
 function makePipe(cfg) {
   const P = {
     cfg, index: new Map(), last: new Map(), logic: 1, runs: [], changes: [], busy: false,
     sel: new Set(), ingestedHash: new Map(), removedOnDisk: new Set(), edits: new Map(),
   };
-  // items declared by the selected files: key -> {h, file, view}
   P.declared = () => {
     const m = new Map();
     for (const f of P.sel) for (const it of cfg.items(f, P)) m.set(it.key, {...it, file: f, h: hash(it.sig)});
@@ -159,7 +157,6 @@ function makePipe(cfg) {
       else { res.unchanged++; next.set(k, 'unchanged'); }
     }
     const gone = [...P.index.keys()].filter(k => !items.has(k));
-    // "embed" the work items, a few per frame, so the counters move like a live run
     const per = instant ? 1e9 : Math.max(4, Math.ceil(plan.length / 90));
     for (let i = 0; i < plan.length; i += per) {
       for (const [type, k, it, old] of plan.slice(i, i + per)) {
@@ -179,7 +176,6 @@ function makePipe(cfg) {
   return P;
 }
 
-/* ---------- shared rendering ---------- */
 function panelHTML(id, title, sub) {
   return `<div class="grid">
     <aside class="side">
@@ -218,13 +214,11 @@ function renderCommon(P, id) {
     P.runs.length ? (work + r.deleted === 0 ? 'Nothing changed: no item was re-embedded.' : `Last run embedded ${work.toLocaleString()} of ${(work + r.unchanged).toLocaleString()} items.`) : 'Tick files and ingest.';
   $(`#${id}-tot`).textContent = `${P.index.size.toLocaleString()} items in the index`;
   $(`#${id}-run`).disabled = $(`#${id}-logic`).disabled = $(`#${id}-reset`).disabled = P.busy;
-  // history
   const max = Math.max(1, ...P.runs.map(x => x.added + x.updated + x.unchanged + x.deleted));
   $(`#${id}-hist`).innerHTML = P.runs.length ? P.runs.slice(0, 10).map(x => {
     const seg = [['added','--add'],['updated','--upd'],['unchanged','--same'],['deleted','--del']].map(([k, v]) => x[k] ? `<i style="width:${x[k] / max * 100}%;background:var(${v})" title="${k}: ${x[k]}"></i>` : '').join('');
     return `<div class="hr"><span>${fmtT(x.at)} · ${x.files} files${x.note ? `<br><span style="color:var(--mute);font-size:13px">${esc(x.note)}</span>` : ''}</span><div><div class="hb">${seg}</div><span style="font-size:13px;color:var(--mute)">+${x.added} new · ${x.updated} re-embedded · ${x.unchanged} skipped · ${x.deleted} deleted</span></div></div>`;
   }).join('') : '<p class="empty">No runs yet.</p>';
-  // change log
   const ch = P.changes.slice(0, 60);
   $(`#${id}-log`).innerHTML = ch.length ? `<table><thead><tr><th>Change</th><th>Item</th></tr></thead><tbody>${ch.map(c => `<tr><td class="ct ${c.type}">${c.type}</td><td>${P.cfg.describe(c)}</td></tr>`).join('')}</tbody></table>${P.changes.length > 60 ? `<p class="empty">and ${P.changes.length - 60} more</p>` : ''}` :
     `<p class="empty">${P.runs.length ? 'Empty: the last run changed nothing in the index.' : 'Run an ingest to see the change log.'}</p>`;
@@ -265,7 +259,6 @@ function wireFiles(P, id) {
   $(`#${id}-files`).onchange = e => { const f = e.target.dataset.f; if (!f) return; e.target.checked ? P.sel.add(f) : P.sel.delete(f); P.cfg.render(P); };
 }
 
-/* ---------- start once data is in ---------- */
 async function load() {
   const r = await fetch('data.json'); const rd = r.body.getReader(); const parts = []; let got = 0;
   for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('#load').textContent = `Loading the PoC data… ${(got / 1024).toFixed(0)} KB`; }
@@ -275,7 +268,6 @@ async function load() {
 load().then(D => {
   $('#load').hidden = true;
 
-  /* ===== SrLC CSV pipeline: one item per row, key = application | supplement date | drug ===== */
   const F = ['drug','ingredient','application','type','supplement','updated'];
   const csvRows = f => (D.files[f] || []);
   const C = makePipe({
@@ -334,7 +326,6 @@ load().then(D => {
   wireCommon(C, 'csv', () => { C.edits.clear(); C.sel = new Set(D.order.filter(f => f.endsWith('2023'))); });
   wireFiles(C, 'csv');
 
-  /* ===== Drug-label PDF pipeline: one item per chunk, key = file | block | section | chunk ===== */
   const byFile = {}; for (const c of D.chunks) (byFile[c.source_file] ||= []).push(c);
   const L = makePipe({
     label: f => `${byFile[f][0].product} · rev ${byFile[f][0].revised}`,
@@ -379,18 +370,15 @@ load().then(D => {
     return `<span style="font-size:13px">…${esc(pre)}<del>${esc(da)}</del> <ins>${esc(db)}</ins>${esc(post)}…</span>`;
   }
 
-  /* ===== Real run log ===== */
   const names = {srlc_csv: 'SrLC CSV', srlc_labels: 'Drug labels', uploads: 'Uploads'};
   const mx = Math.max(...D.runs.map(r => r.added + r.unchanged));
   $('#runlog').innerHTML = D.runs.map(r => `<div class="hr"><span><b>${names[r.pipeline]}</b><br><span style="color:var(--mute);font-size:13px">${esc(r.time.replace('T', ' ').slice(0, 16))} · ${r.files} files · ${r.seconds}s</span></span>
     <div><div class="hb"><i style="width:${r.added / mx * 100}%;background:var(--add)"></i><i style="width:${r.unchanged / mx * 100}%;background:var(--same)"></i></div>
     <span style="font-size:13px;color:var(--mute)">${r.added.toLocaleString()} embedded · ${r.unchanged.toLocaleString()} skipped</span></div></div>`).join('');
 
-  /* ===== open mid-use: 2023 already ingested, first label already ingested ===== */
   C.sel = new Set(D.order.filter(f => f.endsWith('2023'))); C.run(true).then(() => { C.sel = new Set(D.order.filter(f => /202[34]$/.test(f))); C.cfg.render(C); });
   L.sel = new Set(Object.keys(byFile).slice(0, 1)); L.run(true).then(() => { L.sel = new Set(Object.keys(byFile)); L.cfg.render(L); });
 
-  /* ===== hash routing ===== */
   const show = () => {
     const v = ['csv', 'labels', 'runlog'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'csv';
     document.querySelectorAll('.view').forEach(s => s.hidden = s.id !== 'v-' + v);

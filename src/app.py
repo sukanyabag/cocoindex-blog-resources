@@ -1,5 +1,3 @@
-"""Streamlit launcher. Run: streamlit run src/app.py   (the app itself lives in src/ui/)"""
-
 import sys
 from pathlib import Path
 

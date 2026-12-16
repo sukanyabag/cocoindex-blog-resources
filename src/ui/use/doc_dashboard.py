@@ -1,5 +1,3 @@
-"""'What changed' for the PDF sources: processed vs skipped chunks per run, and which documents/sections changed."""
-
 from __future__ import annotations
 
 import pandas as pd
@@ -30,7 +28,6 @@ def _doc_status(g: pd.DataFrame) -> str:
 
 
 def _meaningful(ch: pd.DataFrame) -> pd.DataFrame:
-    """Edits that only moved a chunk to another page are layout noise, not content changes."""
     edited_page_only = (ch["change_type"] == "edited") & ch["diff"].map(lambda d: set(d) <= {"page"})
     return ch[~edited_page_only]
 
@@ -199,7 +196,6 @@ def render(which: str):
 
 
 def runlog_changes(run_id) -> pd.DataFrame | None:
-    """Chunk-level change records of a run as a DataFrame (None if the run has no change log)."""
     rows = runlog.load_changes_raw(run_id) if isinstance(run_id, str) else None
     if rows is None:
         return None

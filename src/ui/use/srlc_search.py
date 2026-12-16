@@ -1,5 +1,3 @@
-"""SrLC semantic search (CSV rows)."""
-
 import pandas as pd
 import streamlit as st
 from qdrant_client.http import models as qm
